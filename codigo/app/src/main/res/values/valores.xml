@@ -1,0 +1,11 @@
+<resources>
+  <string name="app">Mar y atardecer</string>
+  <string name="descripcion">El mar en cada sitio, el atardecer y la temperatura</string>
+  <string name="actualizar">Actualizar</string>
+  <style name="Tema" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/fondo</item><item name="android:colorPrimary">@color/mar</item></style>
+  <color name="fondo">#F3FAF9</color><color name="mar">#0B4A57</color><color name="tinta">#0B2F3A</color><color name="suave">#4A636B</color><color name="claro">#D3E9E8</color>
+  <style name="Fila"><item name="android:layout_width">match_parent</item><item name="android:layout_height">0dp</item><item name="android:layout_weight">1</item><item name="android:gravity">center_vertical</item><item name="android:orientation">horizontal</item></style>
+  <style name="Sitio"><item name="android:layout_width">0dp</item><item name="android:layout_weight">1</item><item name="android:layout_height">wrap_content</item><item name="android:textSize">14sp</item><item name="android:textColor">@color/tinta</item><item name="android:maxLines">1</item><item name="android:ellipsize">end</item></style>
+  <style name="Chip"><item name="android:layout_width">wrap_content</item><item name="android:layout_height">wrap_content</item><item name="android:textSize">12sp</item><item name="android:textStyle">bold</item><item name="android:paddingStart">9dp</item><item name="android:paddingEnd">9dp</item><item name="android:paddingTop">2dp</item><item name="android:paddingBottom">2dp</item><item name="android:maxLines">1</item><item name="android:background">@drawable/chip_gris</item><item name="android:textColor">@color/tinta</item></style>
+  <style name="Dato"><item name="android:layout_width">0dp</item><item name="android:layout_weight">1</item><item name="android:layout_height">wrap_content</item><item name="android:textSize">12sp</item><item name="android:textColor">@color/tinta</item><item name="android:maxLines">2</item></style>
+</resources>

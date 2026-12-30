@@ -1,0 +1,124 @@
+package app.marycielo.rapanui;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageInstaller;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+public class Principal extends Activity {
+  /** Dirección interna: nunca sale a internet, todo lo que pide la pantalla se contesta aquí. */
+  private static final String CASA = "https://app.invalid/";
+  private WebView w;
+  private volatile boolean ocupado, abrio;
+  private volatile String html;
+
+  @Override protected void onCreate(Bundle b) {
+    super.onCreate(b);
+    w = new WebView(this);
+    w.getSettings().setJavaScriptEnabled(true);
+    w.getSettings().setAllowContentAccess(false);
+    w.getSettings().setAllowFileAccess(false);
+    w.addJavascriptInterface(new Puente(), "Puente");
+    w.setWebViewClient(new WebViewClient() {
+      @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+        if ("https".equals(r.getUrl().getScheme())) try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (android.content.ActivityNotFoundException e) { /* sin navegador */ }
+        return true;
+      }
+      @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+        String u = r.getUrl().toString();
+        try {
+          if (u.equals(CASA)) return html != null ? new WebResourceResponse("text/html", "utf-8", new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8))) : new WebResourceResponse("text/html", "utf-8", getAssets().open("index.html"));
+          if (u.matches("https://app\\.invalid/fuentes/[a-z-]+\\.woff2")) return new WebResourceResponse("font/woff2", null, getAssets().open(u.substring(CASA.length())));
+        } catch (IOException e) { /* cae al vacío de abajo */ }
+        return new WebResourceResponse("text/plain", "utf-8", 404, "No", null, new ByteArrayInputStream(new byte[0]));
+      }
+    });
+    w.setOnApplyWindowInsetsListener((v, i) -> {
+      if (Build.VERSION.SDK_INT >= 30) { android.graphics.Insets s = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()); ((View) v.getParent()).setPadding(s.left, s.top, s.right, s.bottom); }
+      return i;
+    });
+    setContentView(w);
+    vestir();
+    abrir();
+    recibir(getIntent());
+  }
+  /** Abre la pantalla. Si una versión descargada no responde en 10 segundos, vuelve a la que vino con la app. */
+  private void abrir() {
+    abrio = false; html = Version.pantalla(this); w.loadUrl(CASA);
+    if (html != null) w.postDelayed(() -> { if (!abrio && !isDestroyed()) { Version.descartar(this); Version.fase("fallo"); abrir(); } }, 10000);
+  }
+  /** Las barras del teléfono toman el color del aspecto elegido. */
+  private void vestir() {
+    Aspecto a = Aspecto.de(Datos.ajustes(this).optString("aspecto")); View d = getWindow().getDecorView();
+    d.setBackgroundColor(a.barra); w.setBackgroundColor(a.barra); getWindow().setStatusBarColor(a.barra); getWindow().setNavigationBarColor(a.barra);
+    if (Build.VERSION.SDK_INT >= 30) { int m = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; WindowInsetsController k = d.getWindowInsetsController(); if (k != null) k.setSystemBarsAppearance(a.clara ? m : 0, m); }
+    else d.setSystemUiVisibility(a.clara ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+  }
+  @Override protected void onResume() {
+    super.onResume(); refrescar(false);
+    new Thread(() -> { Version.buscar(getApplicationContext(), false); avisa(); }).start();
+  }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); recibir(i); }
+  @Override protected void onDestroy() { w.destroy(); super.onDestroy(); }
+  @Override public void onBackPressed() { w.evaluateJavascript("!!(window.atras&&atras())", r -> { if (!"true".equals(r)) finish(); }); }
+
+  /** Respuesta del instalador del teléfono. */
+  @SuppressWarnings("deprecation")
+  private void recibir(Intent i) {
+    if (i == null || !Version.INSTALAR.equals(i.getAction()) || !i.hasExtra(PackageInstaller.EXTRA_STATUS)) return;
+    int e = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE); setIntent(new Intent());
+    if (e == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+      // Solo se abre la confirmación de una instalación que esta app pidió.
+      int id = i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1); PackageInstaller.SessionInfo s = getPackageManager().getPackageInstaller().getSessionInfo(id); boolean mia = s != null && getPackageName().equals(s.getInstallerPackageName());
+      Intent p = i.getParcelableExtra(Intent.EXTRA_INTENT); if (mia && p != null) startActivity(p);
+    } else if (e != PackageInstaller.STATUS_SUCCESS && e != PackageInstaller.STATUS_FAILURE_ABORTED) { Version.fase("fallo"); avisa(); }
+  }
+
+  /** Al abrir solo pide datos si tienen más de 30 minutos; el botón siempre pide. */
+  private void refrescar(boolean siempre) {
+    if (ocupado) return;
+    if (!siempre) try { if (System.currentTimeMillis() - new JSONObject(Datos.pronostico(this)).getLong("generado") < 30 * 60000L) { avisa(); return; } } catch (JSONException e) { /* aún no hay datos */ }
+    ocupado = true; avisa();
+    new Thread(() -> { Datos.actualizar(getApplicationContext()); ocupado = false; Widget.pintar(getApplicationContext(), false); avisa(); }).start();
+  }
+  private void avisa() { runOnUiThread(() -> { if (!isDestroyed()) w.evaluateJavascript("window.avisar&&avisar()", null); }); }
+
+  final class Puente {
+    @JavascriptInterface public String pronostico() { return Datos.pronostico(Principal.this); }
+    @JavascriptInterface public String error() { return Datos.error(Principal.this); }
+    @JavascriptInterface public String notas() { return Datos.notas(Principal.this); }
+    @JavascriptInterface public boolean ocupado() { return ocupado; }
+    @JavascriptInterface public void refrescar() { runOnUiThread(() -> Principal.this.refrescar(true)); }
+    @JavascriptInterface public void anotar(String sitio, int real) { try { if (real >= 0 && real <= 3) Datos.anotar(Principal.this, sitio, real); } catch (JSONException | IllegalArgumentException e) { /* nada que guardar */ } }
+    @JavascriptInterface public void deshacer() { try { Datos.borrarUltima(Principal.this); } catch (JSONException e) { /* nada que borrar */ } }
+    @JavascriptInterface public void compartir() {
+      startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Datos.notas(Principal.this)), "Compartir mis notas"));
+    }
+    @JavascriptInterface public void listo() { abrio = true; Version.abrio(Principal.this); }
+    @JavascriptInterface public String ajustes() { return Datos.ajustes(Principal.this).toString(); }
+    @JavascriptInterface public void guardarAjustes(String s) {
+      try { Datos.prefs(Principal.this).edit().putString("ajustes", new JSONObject(s).toString()).commit(); } catch (JSONException e) { return; }
+      runOnUiThread(() -> { vestir(); Widget.pintar(getApplicationContext(), false); });
+    }
+    @JavascriptInterface public String version() { return Version.estado(Principal.this); }
+    @JavascriptInterface public void buscarVersion() { trabajar("buscando", () -> Version.buscar(getApplicationContext(), true)); }
+    @JavascriptInterface public void aplicarVersion() {
+      trabajar("bajando", () -> { if (Version.aplicar(getApplicationContext())) runOnUiThread(() -> { if (!isDestroyed()) abrir(); }); });
+    }
+    private void trabajar(String f, Runnable r) { Version.fase(f); avisa(); new Thread(() -> { r.run(); avisa(); }).start(); }
+  }
+}
