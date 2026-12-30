@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { combinar, percentil, sensacionAgua, SITIOS, llega, evaluar, exposicion, energia } from './reglas.mjs';
+import { cara, combinar, percentil, sensacionAgua, SITIOS, llega, evaluar, exposicion, energia } from './reglas.mjs';
 const sur = [{ h: 2.2, dir: 190, t: 12 }], chica = [{ h: 1, dir: 190, t: 10 }];
 test('oleaje del sur: Vaihu malo, Anakena protegida', () => {
   assert.equal(evaluar('hangatee', sur, null).estado, 'no-ir');
@@ -55,5 +55,6 @@ test('combinar: de acuerdo y tranquilo da probabilidad alta; más lejos o en des
   assert.ok(a.buena > 0.95 && b.buena < a.buena && c.buena < a.buena); });
 test('combinar: viento en que solo la mitad de los modelos es malo', () => {
   const r = combinar('vinapu', olas([5, 5, 5, 5]), [{ kmh: 5, dir: 0 }, { kmh: 40, dir: 165 }], 0); assert.ok(Math.abs(r.buena - 0.5) < 1e-9); assert.equal(r.nivel, 2); });
+test('cara: viento del norte pica la ola de Anakena, del sur la deja limpia', () => { const c = (kmh, dir) => cara(SITIOS.anakena, { kmh, dir }); assert.deepEqual([c(20, 0), c(10, 0), c(20, 180), c(5, 0), c(45, 180), c(25, 90)], [2, 1, 0, 0, 2, 1]); });
 test('combinar: oleaje del norte nunca es bueno en la caleta', () => assert.equal(combinar('hangaroa', olas([1, 1, 1, 1]).map(x => ({ ...x, turbia: true })), calma, 0).buena, 0));
 test('Anakena: olas grandes con probabilidad', () => assert.ok(combinar('anakena', olas([95, 96, 97, 95]), calma, 1).grandes > 0.95));

@@ -15,7 +15,7 @@ final class Reglas {
     }
   }
   static final class Tren { final double h, dir, t; Tren(double h, double dir, double t) { this.h = h; this.dir = dir; this.t = t; } }
-  static final class Resultado { int nivel; double ola, pct; boolean turbia, aleja; int olas; }
+  static final class Resultado { int nivel; double seg, ola, pct; boolean turbia, aleja; int olas; }
 
   static volatile Sitio[] SITIOS = deFabrica();
   /** Bajo qué porcentaje del año es piscina, bueno y movido, por sitio (mismo orden que SITIOS). La última fila son las olas de Anakena: chicas, buenas, enormes. */
@@ -24,6 +24,8 @@ final class Reglas {
   static final double[][] ERROR = {{60, 1.04}, {30, 0.95}, {43, 0.7}, {234, 0.65}, {44, 0.77}};
   /** Los modelos de viento se equivocan unos 6 km/h contra lo medido en el aeropuerto (15 días de diciembre de 2026), aunque coincidan entre ellos. */
   static final double[] ERROR_VIENTO = {-6, 0, 6};
+  /** El promedio de modelos aplana los días grandes: estirarlo 1,2 veces sube de 45 a 69% los días enormes avisados a 3 días (un año contra ERA5). */
+  static final double ESTIRA = 1.2;
   static final double[] POR_DIA = {0, 5, 13, 23, 40, 60, 90}, Z = {-1.5932, -0.9674, -0.5895, -0.2822, 0, 0.2822, 0.5895, 0.9674, 1.5932};
   static double[][] cortesDeFabrica() { return new double[][] {{25, 45, 65}, {25, 45, 65}, {10, 17, 25}, {25, 45, 65}, {10, 17, 25}, {25, 60, 85}}; }
   static Sitio[] deFabrica() { return new Sitio[] {
@@ -72,11 +74,12 @@ final class Reglas {
   static Resultado evaluar(Sitio s, List<Tren> trenes, double kmh, double vdir, String modelo) {
     Resultado r = new Resultado();
     boolean hayViento = !Double.isNaN(kmh);
-    double e = 0;
+    double e = 0, mayor = 0;
     for (Tren x : trenes) {
       if (!(x.h > 0) || Double.isNaN(x.dir) || !(x.t > 0)) continue;
       double sube = hayViento && kmh >= 15 && dif(x.dir, vdir) >= 120 ? 1.15 : 1;
-      e += Math.pow(rompiente(x.h * llega(x.dir, s) * sube, x.t), 2);
+      double q = Math.pow(rompiente(x.h * llega(x.dir, s) * sube, x.t), 2); e += q;
+      if (q > mayor) { mayor = q; r.seg = x.t; }
       if (x.h >= 0.5 && x.t >= 8 && dif(x.dir, 0) <= 45) r.turbia = true;
     }
     r.ola = Math.sqrt(e);
@@ -97,6 +100,8 @@ final class Reglas {
     double c = kmh * Math.cos(Math.toRadians(dif(dir, s.mira)));
     return c >= 35 || kmh >= 45 ? 3 : c >= 20 || aleja(s, kmh, dir) ? 2 : c >= 12 ? 1 : 0;
   }
+  /** Cara de la ola en Anakena: 0 limpia, 1 algo picada, 2 picada, según el viento que entra desde el mar. Supuesto. */
+  static int cara(Sitio s, double kmh, double dir) { double c = kmh * Math.cos(Math.toRadians(dif(dir, s.mira))); return c >= 18 || kmh >= 40 ? 2 : c >= 8 || (kmh >= 20 && c > -10) ? 1 : 0; }
   static final class Junto { int nivel, olas; double piscina, buena, pct, grandes; }
   private static int centro(double[] a) { double t = 0; for (int i = 0; i < 3; i++) { t += a[i]; if (t > 0.5 + 1e-9) return i; } return 3; }
   /** Junta todos los modelos de ola y de viento: recorre cada caso posible y cuenta en cuántos el mar queda en cada nivel. */
@@ -108,7 +113,7 @@ final class Reglas {
     double[] cu = new double[4], ol = new double[4];
     for (double z : Z) {
       double q = Math.max(0, Math.min(100, m + e * z)), k = 1.0 / (Z.length * nv); int b = tramo(q, c[i0]);
-      ol[tramo(q, c[c.length - 1])] += 1.0 / Z.length;
+      ol[tramo(50 + ESTIRA * (m - 50) + e * z, c[c.length - 1])] += 1.0 / Z.length;
       for (int i = 0; i < nv; i++) { int w = Math.max(b, vientos.isEmpty() ? 0 : piso(s, Math.max(0, vientos.get(i / ERROR_VIENTO.length)[0] + ERROR_VIENTO[i % ERROR_VIENTO.length]), vientos.get(i / ERROR_VIENTO.length)[1])); cu[w] += k * (1 - pn); cu[Math.max(w, pisoNorte(s))] += k * pn; }
     }
     Junto r = new Junto(); r.nivel = centro(cu); r.piscina = cu[0]; r.buena = cu[0] + cu[1]; r.pct = m; r.olas = centro(ol); r.grandes = ol[2] + ol[3]; return r;

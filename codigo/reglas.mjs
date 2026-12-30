@@ -26,6 +26,8 @@ export const NIVELES = ['piscina', 'bueno', 'movido', 'no-ir'];
 // Error del promedio de los modelos, medido con un año de datos frente a ERA5 (puntos de percentil al cuadrado): fijo + parte por desacuerdo entre modelos + parte por días de anticipación.
 export const ERROR = { vinapu: [60, 1.04], hangatee: [30, 0.95], hangaroa: [43, 0.7], hangakioe: [44, 0.77], anakena: [234, 0.65] }, POR_DIA = [0, 5, 13, 23, 40, 60, 90];
 // Los modelos de viento se equivocan unos 6 km/h contra lo medido en el aeropuerto (15 días de diciembre de 2026), aunque coincidan entre ellos.
+// El promedio de modelos aplana los días grandes: estirarlo 1,2 veces sube de 45 a 69% los días enormes avisados a 3 días (un año contra ERA5).
+export const ESTIRA = 1.2;
 export const ERROR_VIENTO = [-6, 0, 6];
 const Z = [-1.5932, -0.9674, -0.5895, -0.2822, 0, 0.2822, 0.5895, 0.9674, 1.5932]; // nueve casos igual de probables
 export const UMBRAL = { chica: 0.6, vientoAlgo: 12, vientoMovido: 20, vientoNoIr: 35, vientoFuerte: 45 }; // SUPUESTO
@@ -81,7 +83,8 @@ export function combinar(sitio, olas, vientos, dia) {
   const vs = vientos.length ? vientos.flatMap(w => ERROR_VIENTO.map(d => piso(s, { kmh: Math.max(0, w.kmh + d), dir: w.dir }).nivel)) : [0], cu = [0, 0, 0, 0], ol = [0, 0, 0, 0];
   for (const z of Z) {
     const q = Math.max(0, Math.min(100, m + e * z)), b = base4(sitio, q);
-    ol[q < OLAS[0] ? 0 : q < OLAS[1] ? 1 : q < OLAS[2] ? 2 : 3] += 1 / Z.length;
+    const g = 50 + ESTIRA * (m - 50) + e * z;
+    ol[g < OLAS[0] ? 0 : g < OLAS[1] ? 1 : g < OLAS[2] ? 2 : 3] += 1 / Z.length;
     for (const w of vs) { const k = 1 / (Z.length * vs.length); cu[Math.max(b, w)] += k * (1 - pn); cu[Math.max(b, w, pisoNorte(s))] += k * pn; }
   }
   const centro = a => { let t = 0; for (let i = 0; i < 3; i++) { t += a[i]; if (t > 0.5 + 1e-9) return i; } return 3; }; // empate: el más cauto
@@ -105,6 +108,8 @@ export function evaluar(sitio, trenes, viento, modelo = 'meteofrance_wave') {
 export const energia = (h, t) => 1.96 * h * h * t * t;
 export const energiaEnSitio = (trenes, s) => trenes.reduce((a, { h, dir, t }) =>
   h > 0 && t > 0 && dir != null ? a + energia(h * llega(dir, s), t) : a, 0);
+// Cara de la ola en Anakena: 0 limpia, 1 algo picada, 2 picada, según el viento que entra desde el mar. SUPUESTO.
+export const cara = (s, v) => { const c = v.kmh * Math.cos(difAng(v.dir, s.mira) * Math.PI / 180); return c >= 18 || v.kmh >= 40 ? 2 : c >= 8 || (v.kmh >= 20 && c > -10) ? 1 : 0; };
 export const nivelOlas = pct => pct < OLAS[0] ? 'sin-olas' : pct < OLAS[1] ? 'chicas' : pct < OLAS[2] ? 'buenas' : 'enormes'; // SUPUESTO
 // Sensación del agua para nadar sin traje. Cortes para friolentos: 1 °C más que la primera versión.
 export const sensacionAgua = c => c == null ? 'sin-datos' : c >= 25 ? 'calentita' : c >= 23 ? 'agradable' : c >= 21 ? 'fresca' : 'fría';

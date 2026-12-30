@@ -39,7 +39,7 @@ public class ReglasTest {
     JSONObject jue = o.getJSONObject("dias").getJSONObject("2026-12-31"), h = jue.getJSONObject("horas").getJSONObject("18");
     assertTrue(o.has("nocheAyer")); assertFalse(o.getJSONObject("dias").has("2026-12-28"));
     for (Reglas.Sitio s : Reglas.SITIOS) assertTrue(h.has(s.id));
-    assertEquals(4, h.getJSONObject("anakena").getJSONArray("votos").length()); assertTrue(jue.has("atardecer")); assertTrue(o.getJSONObject("marea").getJSONArray("nivel").length() >= 144);
+    JSONObject an = h.getJSONObject("anakena"); assertTrue(an.getDouble("desde") <= an.getDouble("hasta") && an.getDouble("seg") > 2 && an.has("cara")); assertEquals(4, h.getJSONObject("anakena").getJSONArray("votos").length()); assertTrue(jue.has("atardecer")); assertTrue(o.getJSONObject("marea").getJSONArray("nivel").length() >= 144);
     Files.write(Paths.get("/tmp/pronostico.json"), o.toString().getBytes(StandardCharsets.UTF_8));
   }
   static long hora(String t) { return java.time.LocalDateTime.parse(t).atZone(java.time.ZoneId.of("Pacific/Easter")).toInstant().toEpochMilli(); }

@@ -15,7 +15,7 @@ final class Pronostico {
   static final String[] VIENTO = {"ecmwf_ifs025", "gfs_seamless", "icon_seamless", "gem_seamless", "meteofrance_seamless", "ukmo_seamless", "jma_seamless", "ecmwf_aifs025_single"};
   static final String[] TREN = {"wind_wave", "swell_wave", "secondary_swell_wave", "tertiary_swell_wave"};
   /** Sube cuando cambia lo que se guarda: así la app nueva no se queda con datos viejos. */
-  static final int V = 7;
+  static final int V = 8;
   static final int DESDE = 8, HASTA = 20;
 
   static String base() {
@@ -111,7 +111,9 @@ final class Pronostico {
         o.put("nivel", r.nivel); o.put("seguridad", cada.isEmpty() ? "baja" : claridad(r.buena, todo)); o.put("buena", porciento(r.buena)); o.put("piscina", porciento(r.piscina)); o.put("vientos", cada.size());
         JSONArray votos = new JSONArray(); for (Reglas.Resultado q : res) votos.put(seguro(q.pct)); o.put("votos", votos);
         o.put("ola", seguro(mediana(alt))); o.put("pct", seguro(r.pct)); o.put("turbia", turb * 2 >= res.size()); o.put("aleja", !Double.isNaN(kmh) && Reglas.aleja(s, kmh, dir));
-        if (s.id.equals("anakena")) { o.put("olas", r.olas); o.put("grandes", porciento(r.grandes)); o.put("olasSeguridad", claridad(r.grandes, todo)); }
+        if (s.id.equals("anakena")) { o.put("olas", r.olas); o.put("grandes", porciento(r.grandes)); o.put("olasSeguridad", claridad(r.grandes, todo));
+          List<Double> seg = new ArrayList<>(); double lo = 99, hi = 0; for (Reglas.Resultado q : res) { if (q.seg > 0) seg.add(q.seg); lo = Math.min(lo, q.ola); hi = Math.max(hi, q.ola); }
+          o.put("desde", seguro(lo)); o.put("hasta", seguro(hi)); o.put("seg", seguro(mediana(seg))); if (!Double.isNaN(kmh)) o.put("cara", Reglas.cara(s, kmh, dir)); }
         o.put("viento", seguro(kmh)); o.put("vientoDir", seguro(dir)); o.put("aire", seguro(mediana(tem))); o.put("agua", seguro(sst)); o.put("aguaTexto", Reglas.agua(sst));
         String f = ts.substring(0, 10);
         JSONObject dia = dias.optJSONObject(f); if (dia == null) { dia = new JSONObject(); dia.put("horas", new JSONObject()); dias.put(f, dia); }
