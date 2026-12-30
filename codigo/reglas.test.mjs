@@ -54,6 +54,6 @@ test('combinar: de acuerdo y tranquilo da probabilidad alta; más lejos o en des
   const a = combinar('vinapu', olas([32, 33, 30, 31]), calma, 0), b = combinar('vinapu', olas([32, 33, 30, 31]), calma, 6), c = combinar('vinapu', olas([5, 10, 60, 30]), calma, 0);
   assert.ok(a.buena > 0.95 && b.buena < a.buena && c.buena < a.buena); });
 test('combinar: viento en que solo la mitad de los modelos es malo', () => {
-  const r = combinar('vinapu', olas([5, 5, 5, 5]), [{ kmh: 5, dir: 0 }, { kmh: 40, dir: 165 }], 0); assert.ok(Math.abs(r.buena - 0.5) < 1e-9); assert.equal(r.nivel, 3); });
+  const r = combinar('vinapu', olas([5, 5, 5, 5]), [{ kmh: 5, dir: 0 }, { kmh: 40, dir: 165 }], 0); assert.ok(Math.abs(r.buena - 0.5) < 1e-9); assert.equal(r.nivel, 2); });
 test('combinar: oleaje del norte nunca es bueno en la caleta', () => assert.equal(combinar('hangaroa', olas([1, 1, 1, 1]).map(x => ({ ...x, turbia: true })), calma, 0).buena, 0));
 test('Anakena: olas grandes con probabilidad', () => assert.ok(combinar('anakena', olas([95, 96, 97, 95]), calma, 1).grandes > 0.95));

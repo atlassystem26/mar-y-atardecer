@@ -22,6 +22,8 @@ final class Reglas {
   static volatile double[][] CORTES = cortesDeFabrica();
   /** Error medido con un año de datos, mismo orden que SITIOS: fijo y parte por desacuerdo entre modelos. Más la parte por días que faltan. */
   static final double[][] ERROR = {{60, 1.04}, {30, 0.95}, {43, 0.7}, {234, 0.65}, {44, 0.77}};
+  /** Los modelos de viento se equivocan unos 6 km/h contra lo medido en el aeropuerto (15 días de diciembre de 2026), aunque coincidan entre ellos. */
+  static final double[] ERROR_VIENTO = {-6, 0, 6};
   static final double[] POR_DIA = {0, 5, 13, 23, 40, 60, 90}, Z = {-1.5932, -0.9674, -0.5895, -0.2822, 0, 0.2822, 0.5895, 0.9674, 1.5932};
   static double[][] cortesDeFabrica() { return new double[][] {{25, 45, 65}, {25, 45, 65}, {10, 17, 25}, {25, 45, 65}, {10, 17, 25}, {25, 60, 85}}; }
   static Sitio[] deFabrica() { return new Sitio[] {
@@ -102,12 +104,12 @@ final class Reglas {
     int n = olas.size(), i0 = indice(s); double m = 0, v = 0, pn = 0; double[] p = new double[n]; double[][] c = CORTES;
     for (int i = 0; i < n; i++) { Resultado r = olas.get(i); p[i] = r.ola < 0.6 ? 0 : r.pct; m += p[i] / n; if (r.turbia) pn += 1.0 / n; }
     for (double x : p) v += (x - m) * (x - m) / n;
-    double e = Math.sqrt(ERROR[i0][0] + ERROR[i0][1] * v + POR_DIA[Math.max(0, Math.min(6, dia))]); int nv = Math.max(1, vientos.size());
+    double e = Math.sqrt(ERROR[i0][0] + ERROR[i0][1] * v + POR_DIA[Math.max(0, Math.min(6, dia))]); int nv = Math.max(1, vientos.size() * ERROR_VIENTO.length);
     double[] cu = new double[4], ol = new double[4];
     for (double z : Z) {
       double q = Math.max(0, Math.min(100, m + e * z)), k = 1.0 / (Z.length * nv); int b = tramo(q, c[i0]);
       ol[tramo(q, c[c.length - 1])] += 1.0 / Z.length;
-      for (int i = 0; i < nv; i++) { int w = Math.max(b, vientos.isEmpty() ? 0 : piso(s, vientos.get(i)[0], vientos.get(i)[1])); cu[w] += k * (1 - pn); cu[Math.max(w, pisoNorte(s))] += k * pn; }
+      for (int i = 0; i < nv; i++) { int w = Math.max(b, vientos.isEmpty() ? 0 : piso(s, Math.max(0, vientos.get(i / ERROR_VIENTO.length)[0] + ERROR_VIENTO[i % ERROR_VIENTO.length]), vientos.get(i / ERROR_VIENTO.length)[1])); cu[w] += k * (1 - pn); cu[Math.max(w, pisoNorte(s))] += k * pn; }
     }
     Junto r = new Junto(); r.nivel = centro(cu); r.piscina = cu[0]; r.buena = cu[0] + cu[1]; r.pct = m; r.olas = centro(ol); r.grandes = ol[2] + ol[3]; return r;
   }

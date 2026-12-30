@@ -25,6 +25,8 @@ export function percentil(modelo, sitio, ola) {
 export const NIVELES = ['piscina', 'bueno', 'movido', 'no-ir'];
 // Error del promedio de los modelos, medido con un año de datos frente a ERA5 (puntos de percentil al cuadrado): fijo + parte por desacuerdo entre modelos + parte por días de anticipación.
 export const ERROR = { vinapu: [60, 1.04], hangatee: [30, 0.95], hangaroa: [43, 0.7], hangakioe: [44, 0.77], anakena: [234, 0.65] }, POR_DIA = [0, 5, 13, 23, 40, 60, 90];
+// Los modelos de viento se equivocan unos 6 km/h contra lo medido en el aeropuerto (15 días de diciembre de 2026), aunque coincidan entre ellos.
+export const ERROR_VIENTO = [-6, 0, 6];
 const Z = [-1.5932, -0.9674, -0.5895, -0.2822, 0, 0.2822, 0.5895, 0.9674, 1.5932]; // nueve casos igual de probables
 export const UMBRAL = { chica: 0.6, vientoAlgo: 12, vientoMovido: 20, vientoNoIr: 35, vientoFuerte: 45 }; // SUPUESTO
 const difAng = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
@@ -76,7 +78,7 @@ export function piso(s, viento) {
 export function combinar(sitio, olas, vientos, dia) {
   const s = SITIOS[sitio], p = olas.map(r => r.ola < UMBRAL.chica ? 0 : r.pct), n = p.length, m = p.reduce((a, b) => a + b, 0) / n, v = p.reduce((a, b) => a + (b - m) ** 2, 0) / n;
   const [fijo, des] = ERROR[sitio], e = Math.sqrt(fijo + des * v + POR_DIA[Math.max(0, Math.min(6, dia))]), pn = olas.filter(r => r.turbia).length / n;
-  const vs = vientos.length ? vientos.map(w => piso(s, w).nivel) : [0], cu = [0, 0, 0, 0], ol = [0, 0, 0, 0];
+  const vs = vientos.length ? vientos.flatMap(w => ERROR_VIENTO.map(d => piso(s, { kmh: Math.max(0, w.kmh + d), dir: w.dir }).nivel)) : [0], cu = [0, 0, 0, 0], ol = [0, 0, 0, 0];
   for (const z of Z) {
     const q = Math.max(0, Math.min(100, m + e * z)), b = base4(sitio, q);
     ol[q < OLAS[0] ? 0 : q < OLAS[1] ? 1 : q < OLAS[2] ? 2 : 3] += 1 / Z.length;
