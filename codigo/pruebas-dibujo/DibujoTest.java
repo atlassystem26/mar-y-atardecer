@@ -12,7 +12,7 @@ public class DibujoTest {
     public void trazo(float[] p, boolean z, float an, int c) { Path2D.Float q = new Path2D.Float(); q.moveTo(p[0], p[1]); for (int i = 2; i < p.length; i += 2) q.lineTo(p[i], p[i + 1]); if (z) q.closePath(); c(c); if (an > 0) { g.setStroke(new BasicStroke(an, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)); g.draw(q); } else g.fill(q); }
     Font f(float t, int n) { try { String s = n == 2 && a.titulo != null ? a.titulo : a.fuente; Font f = s == null ? new Font("SansSerif", n > 0 ? Font.BOLD : 0, 1) : Font.createFont(Font.TRUETYPE_FONT, new File("src/main/assets/fuentes/" + s + (n > 0 ? "-b" : "-n") + ".ttf")); return f.deriveFont(t); } catch (Exception e) { throw new RuntimeException(e); } }
     public float ancho(String s, float t, int n) { return (float) f(t, n).getStringBounds(s, g.getFontRenderContext()).getWidth(); }
-    public void texto(String s, float x, float y, float t, int n, int c, int al) { c(c); g.setFont(f(t, n)); float w = ancho(s, t, n), x0 = x - (al == 1 ? w / 2 : al == 2 ? w : 0); textos.add(new float[] {x0, x0 + w}); g.drawString(s, x0, y); }
+    public void texto(String s, float x, float y, float t, int n, int c, int al) { c(c); g.setFont(f(t, n)); float w = ancho(s, t, n), x0 = x - (al == 1 ? w / 2 : al == 2 ? w : 0); textos.add(new float[] {x0, x0 + w, y}); g.drawString(s, x0, y); }
   }
   @Test public void todosLosAspectosYTamanos() throws Exception {
     JSONObject p = ReglasTest.armado(false); float[][] t = {{360, 200}, {360, 290}, {230, 175}, {412, 180}, {300, 170}};
@@ -24,6 +24,14 @@ public class DibujoTest {
     for (Aspecto a : Aspecto.values()) for (float[] s : t) {
       Dibujo d = Dibujo.leer(p.toString(), "", false, new JSONObject(), "", ReglasTest.hora("2026-12-29T21:50")); assertTrue(d.deNoche); assertEquals(4, d.datitos.size()); Awt g = new Awt(s[0], s[1], a); d.pintar(g, s[0], s[1], a);
       for (float[] x : g.textos) assertTrue(a + " noche " + s[0] + " se sale", x[0] >= 0 && x[1] <= s[0]); javax.imageio.ImageIO.write(g.im, "png", new File("/tmp/wn-" + a + "-" + (int) s[0] + "x" + (int) s[1] + ".png"));
+    }
+    // Todas las noches del pronóstico, y un mejor rato en cada hora posible: ningún texto pisa a otro.
+    for (int dia = 29; dia <= 31; dia++) for (int v = 0; v < 11; v++) for (Aspecto a : Aspecto.values()) for (float[] s : t) {
+      JSONObject q = new JSONObject(p.toString()), n = q.getJSONObject("dias").optJSONObject("2026-12-" + dia); n = n == null ? null : n.optJSONObject("noche"); if (n == null) continue;
+      n.put("nota", v % 4); n.put("mejor", (20 + v) % 24 + ":00 a " + (22 + v) % 24 + ":00"); if (v == 5) n.put("eventos", new JSONArray("[{t:'Lluvia de estrellas Cuadrántidas',d:''}]"));
+      Dibujo d = Dibujo.leer(q.toString(), "", false, new JSONObject(), "noche", ReglasTest.hora("2026-12-" + dia + "T21:40")); Awt g = new Awt(s[0], s[1], a); d.pintar(g, s[0], s[1], a); String cual = a + " " + s[0] + "x" + s[1] + " día " + dia + " caso " + v;
+      for (int i = 0; i < g.textos.size(); i++) { float[] x = g.textos.get(i); assertTrue(cual + " se sale", x[0] >= 0 && x[1] <= s[0]); for (int j = 0; j < i; j++) { float[] z = g.textos.get(j); assertFalse(cual + " se pisan", Math.abs(x[2] - z[2]) < 8 && x[0] < z[1] && z[0] < x[1]); } }
+      if (a == Aspecto.original && dia == 30 && (v == 1 || v == 5 || v == 10)) javax.imageio.ImageIO.write(g.im, "png", new File("/tmp/wx-" + v + "-" + (int) s[0] + "x" + (int) s[1] + ".png"));
     }
     assertFalse(Dibujo.leer(p.toString(), "", false, new JSONObject("{oculto:['noche']}"), "", ReglasTest.hora("2026-12-29T21:50")).deNoche);
     long nx = ReglasTest.hora("2026-12-29T21:50"), dx = ReglasTest.hora("2026-12-31T09:00");
