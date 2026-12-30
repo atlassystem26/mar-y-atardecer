@@ -11,9 +11,11 @@ import org.json.JSONObject;
 final class Pronostico {
   static final String[] MAR = {"meteofrance_wave", "ncep_gfswave025", "ecmwf_wam", "dwd_gwam"};
   static final String[] AIRE = {"ecmwf_ifs025", "gfs_seamless", "icon_seamless"};
+  /** Ocho modelos de viento de centros distintos. */
+  static final String[] VIENTO = {"ecmwf_ifs025", "gfs_seamless", "icon_seamless", "gem_seamless", "meteofrance_seamless", "ukmo_seamless", "jma_seamless", "ecmwf_aifs025_single"};
   static final String[] TREN = {"wind_wave", "swell_wave", "secondary_swell_wave", "tertiary_swell_wave"};
   /** Sube cuando cambia lo que se guarda: así la app nueva no se queda con datos viejos. */
-  static final int V = 5;
+  static final int V = 6;
   static final int DESDE = 8, HASTA = 20;
 
   static String base() {
@@ -24,6 +26,7 @@ final class Pronostico {
   static String urlAire() {
     return "https://api.open-meteo.com/v1/forecast?" + base() + "&past_days=1&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation&daily=sunset&models=" + String.join(",", AIRE);
   }
+  static String urlViento() { return "https://api.open-meteo.com/v1/forecast?" + base() + "&past_days=1&hourly=wind_speed_10m,wind_direction_10m&models=" + String.join(",", VIENTO); }
   static String urlAgua() { return "https://marine-api.open-meteo.com/v1/marine?" + base() + "&hourly=sea_surface_temperature,sea_level_height_msl"; }
   static String urlMar(String modelo) {
     StringBuilder c = new StringBuilder("wave_height,wave_direction,wave_period");
@@ -54,6 +57,10 @@ final class Pronostico {
     int a = 0; for (int x : v) if (x == min) a++;
     return max - min == 1 && (a == 1 || a == v.size() - 1) ? "media" : "baja";
   }
+  /** Qué tan clara es la respuesta sí o no, según la probabilidad. */
+  static String claridad(double p, boolean completo) { double x = Math.max(p, 1 - p); return x < 0.7 ? "baja" : x < 0.85 || !completo ? "media" : "alta"; }
+  /** Nunca 0 ni 100: el modelo no conoce la orilla. */
+  static int porciento(double p) { return (int) Math.max(5, Math.min(95, Math.round(p * 20) * 5)); }
   /** El valor central; si hay empate, el mayor (para el snorkel, el más cauto). */
   static int central(List<Integer> v) { List<Integer> a = new ArrayList<>(v); a.sort(null); return a.get(a.size() / 2); }
   static int centralBajo(List<Integer> v) { List<Integer> a = new ArrayList<>(v); a.sort(null); return a.get((a.size() - 1) / 2); }
@@ -67,26 +74,27 @@ final class Pronostico {
     return color < 20 ? 2 : 3;
   }
 
-  /** mar: una respuesta por modelo, o null si ese modelo falló. */
-  static JSONObject armar(JSONArray aire, JSONArray agua, List<JSONArray> mar, long ahora) throws JSONException {
+  /** mar: una respuesta por modelo, o null si ese modelo falló. vientos: null si falló; entonces usa el viento de aire. */
+  static JSONObject armar(JSONArray aire, JSONArray vientos, JSONArray agua, List<JSONArray> mar, long ahora) throws JSONException {
     int hay = 0; for (JSONArray m : mar) if (m != null) hay++;
     if (hay < 3) throw new JSONException("faltan modelos de oleaje");
     JSONObject dias = new JSONObject();
     for (int i = 0; i < Reglas.SITIOS.length; i++) {
       Reglas.Sitio s = Reglas.SITIOS[i];
-      JSONObject ha = aire.getJSONObject(i).getJSONObject("hourly"), hs = agua.getJSONObject(i).getJSONObject("hourly");
+      JSONObject ha = aire.getJSONObject(i).getJSONObject("hourly"), hs = agua.getJSONObject(i).getJSONObject("hourly"), hv = vientos == null ? ha : vientos.getJSONObject(i).getJSONObject("hourly");
       JSONArray t = ha.getJSONArray("time");
       for (int j = 0; j < t.length(); j++) {
         String ts = t.getString(j); int hora = Integer.parseInt(ts.substring(11, 13)); if (hora < DESDE || hora > HASTA || busca(hs, ts) < 0) continue;
         double x = 0, y = 0; List<Double> vel = new ArrayList<>(), tem = new ArrayList<>();
-        for (String m : AIRE) {
-          tem.add(num(ha, "temperature_2m_" + m, j));
-          double v = num(ha, "wind_speed_10m_" + m, j), d = num(ha, "wind_direction_10m_" + m, j);
+        List<double[]> cada = new ArrayList<>(); int jv = busca(hv, ts);
+        for (String m : AIRE) tem.add(num(ha, "temperature_2m_" + m, j));
+        for (String m : vientos == null ? AIRE : VIENTO) {
+          double v = num(hv, "wind_speed_10m_" + m, jv), d = num(hv, "wind_direction_10m_" + m, jv);
           if (Double.isNaN(v) || Double.isNaN(d)) continue;
-          vel.add(v); x += v * Math.cos(Math.toRadians(d)); y += v * Math.sin(Math.toRadians(d));
+          vel.add(v); cada.add(new double[] {v, d}); x += v * Math.cos(Math.toRadians(d)); y += v * Math.sin(Math.toRadians(d));
         }
         double kmh = mediana(vel), dir = (Math.toDegrees(Math.atan2(y, x)) + 360) % 360;
-        List<Integer> niv = new ArrayList<>(), ols = new ArrayList<>(); List<Double> alt = new ArrayList<>(), pct = new ArrayList<>(); int turb = 0; boolean aleja = false;
+        List<Reglas.Resultado> res = new ArrayList<>(); List<Double> alt = new ArrayList<>(); int turb = 0;
         for (int mi = 0; mi < mar.size(); mi++) {
           JSONArray m = mar.get(mi); if (m == null) continue;
           JSONObject h = m.getJSONObject(i).getJSONObject("hourly"); int k = busca(h, ts);
@@ -94,14 +102,16 @@ final class Pronostico {
           for (String p : TREN) { double a = num(h, p + "_height", k), q = num(h, p + "_period", k); if (!Double.isNaN(a) && q > 0) tr.add(new Reglas.Tren(a, num(h, p + "_direction", k), q)); }
           if (tr.isEmpty()) { double a = num(h, "wave_height", k); if (Double.isNaN(a)) continue; tr.add(new Reglas.Tren(a, num(h, "wave_direction", k), num(h, "wave_period", k))); }
           Reglas.Resultado r = Reglas.evaluar(s, tr, kmh, dir, MAR[mi]);
-          niv.add(r.nivel); ols.add(r.olas); alt.add(r.ola); pct.add(r.pct); if (r.turbia) turb++; aleja |= r.aleja;
+          res.add(r); alt.add(r.ola); if (r.turbia) turb++;
         }
-        if (niv.isEmpty()) continue;
+        if (res.isEmpty()) continue;
+        int faltan = (int) Math.max(0, (Noche.mediodia(ts.substring(0, 10)) + (hora - 12) * 3600000L - ahora) / 86400000L); Reglas.Junto r = Reglas.combinar(s, res, cada, faltan); boolean todo = res.size() == MAR.length;
         double sst = num(hs, "sea_surface_temperature", busca(hs, ts));
         JSONObject o = new JSONObject();
-        o.put("nivel", central(niv)); o.put("seguridad", Double.isNaN(kmh) ? "baja" : seguridad(niv, MAR.length)); o.put("votos", new JSONArray(niv));
-        o.put("ola", seguro(mediana(alt))); o.put("pct", seguro(mediana(pct))); o.put("turbia", turb * 2 >= niv.size()); o.put("aleja", aleja);
-        if (s.id.equals("anakena")) { o.put("olas", centralBajo(ols)); o.put("olasSeguridad", seguridad(ols, MAR.length)); }
+        o.put("nivel", r.nivel); o.put("seguridad", cada.isEmpty() ? "baja" : claridad(r.buena, todo)); o.put("buena", porciento(r.buena)); o.put("piscina", porciento(r.piscina)); o.put("vientos", cada.size());
+        JSONArray votos = new JSONArray(); for (Reglas.Resultado q : res) votos.put(seguro(q.pct)); o.put("votos", votos);
+        o.put("ola", seguro(mediana(alt))); o.put("pct", seguro(r.pct)); o.put("turbia", turb * 2 >= res.size()); o.put("aleja", !Double.isNaN(kmh) && Reglas.aleja(s, kmh, dir));
+        if (s.id.equals("anakena")) { o.put("olas", r.olas); o.put("grandes", porciento(r.grandes)); o.put("olasSeguridad", claridad(r.grandes, todo)); }
         o.put("viento", seguro(kmh)); o.put("vientoDir", seguro(dir)); o.put("aire", seguro(mediana(tem))); o.put("agua", seguro(sst)); o.put("aguaTexto", Reglas.agua(sst));
         String f = ts.substring(0, 10);
         JSONObject dia = dias.optJSONObject(f); if (dia == null) { dia = new JSONObject(); dia.put("horas", new JSONObject()); dias.put(f, dia); }

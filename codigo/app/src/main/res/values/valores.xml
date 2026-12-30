@@ -4,4 +4,4 @@
   <string name="actualizar">Actualizar</string>
   <style name="Tema" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/fondo</item><item name="android:colorPrimary">@color/mar</item></style>
   <color name="fondo">#F3FAF9</color><color name="mar">#0B4A57</color>
-</resources>
+<string name="ver_noche">Ver las estrellas</string><string name="ver_mar">Ver el mar</string></resources>

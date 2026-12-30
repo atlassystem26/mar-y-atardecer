@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { percentil, sensacionAgua, SITIOS, llega, evaluar, exposicion, energia } from './reglas.mjs';
+import { combinar, percentil, sensacionAgua, SITIOS, llega, evaluar, exposicion, energia } from './reglas.mjs';
 const sur = [{ h: 2.2, dir: 190, t: 12 }], chica = [{ h: 1, dir: 190, t: 10 }];
 test('oleaje del sur: Vaihu malo, Anakena protegida', () => {
   assert.equal(evaluar('hangatee', sur, null).estado, 'no-ir');
@@ -7,7 +7,7 @@ test('oleaje del sur: Vaihu malo, Anakena protegida', () => {
 test('oleaje del norte invierte el resultado', () => {
   const n = [{ h: 1.5, dir: 350, t: 13 }];
   assert.equal(evaluar('anakena', n, null).estado, 'no-ir');
-  assert.equal(evaluar('hangatee', n, null).estado, 'movido'); }); // norte: turbio en todos
+  assert.equal(evaluar('hangatee', n, null).estado, 'bueno'); }); // norte: turbio en todos
 test('viento hacia la costa empeora; desde tierra no', () => {
   assert.equal(evaluar('anakena', chica, { kmh: 25, dir: 0 }).estado, 'movido');
   assert.equal(evaluar('anakena', chica, { kmh: 25, dir: 180 }).estado, 'piscina'); });
@@ -39,8 +39,8 @@ test('caleta: el viento desde tierra avisa que aleja de la costa', () => {
   assert.equal(evaluar('hangaroa', calmo, { kmh: 8, dir: 100 }).estado, 'piscina'); });
 test('caleta como el 29-dic: entre los cuatro modelos da no-ir', () => {
   const alturas = { meteofrance_wave: 1.8, ncep_gfswave025: 1.84, ecmwf_wam: 2.49, dwd_gwam: 3.05 }; // calculadas ese día
-  const niv = Object.entries(alturas).map(([m, o]) => { const p = percentil(m, 'hangaroa', o); return p < 10 ? 0 : p < 25 ? 1 : 2; }).sort();
-  assert.equal(niv[2], 2); });
+  const niv = Object.entries(alturas).map(([m, o]) => { const p = percentil(m, 'hangaroa', o); return p < 10 ? 0 : p < 17 ? 1 : p < 25 ? 2 : 3; }).sort();
+  assert.equal(niv[2], 3); });
 test('sensación del agua', () => assert.deepEqual([25, 24.9, 22.9, 20.9, null].map(sensacionAgua), ['calentita', 'agradable', 'fresca', 'fría', 'sin-datos']));
 test('percentil: extremos, medio y sesgo entre modelos', () => {
   assert.equal(percentil('meteofrance_wave', 'hangatee', 0), 0); assert.equal(percentil('meteofrance_wave', 'hangatee', 99), 100);
@@ -49,3 +49,11 @@ test('percentil: extremos, medio y sesgo entre modelos', () => {
 test("Hanga Kio'e: mismo mar que la caleta, igual de exigente y mala con oleaje del norte", () => {
   assert.equal(evaluar('hangakioe', [{ h: 0.6, dir: 340, t: 14 }], null).estado, 'no-ir');
   assert.equal(evaluar('hangakioe', [{ h: 0.3, dir: 280, t: 8 }], { kmh: 28, dir: 110 }).vientoAleja, true); });
+const olas = ps => ps.map(pct => ({ ola: 2, pct, turbia: false })), calma = [{ kmh: 5, dir: 0 }];
+test('combinar: de acuerdo y tranquilo da probabilidad alta; más lejos o en desacuerdo, menos', () => {
+  const a = combinar('vinapu', olas([32, 33, 30, 31]), calma, 0), b = combinar('vinapu', olas([32, 33, 30, 31]), calma, 6), c = combinar('vinapu', olas([5, 10, 60, 30]), calma, 0);
+  assert.ok(a.buena > 0.95 && b.buena < a.buena && c.buena < a.buena); });
+test('combinar: viento en que solo la mitad de los modelos es malo', () => {
+  const r = combinar('vinapu', olas([5, 5, 5, 5]), [{ kmh: 5, dir: 0 }, { kmh: 40, dir: 165 }], 0); assert.ok(Math.abs(r.buena - 0.5) < 1e-9); assert.equal(r.nivel, 3); });
+test('combinar: oleaje del norte nunca es bueno en la caleta', () => assert.equal(combinar('hangaroa', olas([1, 1, 1, 1]).map(x => ({ ...x, turbia: true })), calma, 0).buena, 0));
+test('Anakena: olas grandes con probabilidad', () => assert.ok(combinar('anakena', olas([95, 96, 97, 95]), calma, 1).grandes > 0.95));

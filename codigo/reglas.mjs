@@ -15,13 +15,18 @@ import { CLIMA } from './clima.mjs';
 // Cada sitio se compara con su propio año: % del año con menos ola que ahora. Así se corrige que un modelo calcule siempre más alto.
 // SUPUESTO, elegido para que haya algún sitio posible ~85% de los días (lo habitual según quien conoce los sitios).
 // La caleta es más exigente: el 29-dic-2026 la salida era imposible con percentiles 8 a 54 (mediana 29).
-export const CORTES = { vinapu: [25, 65], hangatee: [25, 65], hangaroa: [10, 25], hangakioe: [10, 25], anakena: [25, 65] }, OLAS = [25, 60, 85];
+export const CORTES = { vinapu: [25, 45, 65], hangatee: [25, 45, 65], hangaroa: [10, 17, 25], hangakioe: [10, 17, 25], anakena: [25, 45, 65] }, OLAS = [25, 60, 85];
 export function percentil(modelo, sitio, ola) {
   const q = CLIMA[modelo][sitio]; if (ola <= q[0]) return 0; if (ola >= q[20]) return 100;
   let i = 0; while (ola >= q[i + 1]) i++;
   return 5 * (i + (ola - q[i]) / (q[i + 1] - q[i]));
 }
-export const UMBRAL = { chica: 0.6, vientoMovido: 20, vientoNoIr: 35, vientoFuerte: 45 }; // SUPUESTO
+// Niveles: "bueno" es algo de movimiento, pero vale la pena ir (se prefiere aprovechar el día aunque no sea piscina).
+export const NIVELES = ['piscina', 'bueno', 'movido', 'no-ir'];
+// Error del promedio de los modelos, medido con un año de datos frente a ERA5 (puntos de percentil al cuadrado): fijo + parte por desacuerdo entre modelos + parte por días de anticipación.
+export const ERROR = { vinapu: [60, 1.04], hangatee: [30, 0.95], hangaroa: [43, 0.7], hangakioe: [44, 0.77], anakena: [234, 0.65] }, POR_DIA = [0, 5, 13, 23, 40, 60, 90];
+const Z = [-1.5932, -0.9674, -0.5895, -0.2822, 0, 0.2822, 0.5895, 0.9674, 1.5932]; // nueve casos igual de probables
+export const UMBRAL = { chica: 0.6, vientoAlgo: 12, vientoMovido: 20, vientoNoIr: 35, vientoFuerte: 45 }; // SUPUESTO
 const difAng = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 
 // Fracción de la altura que llega: total hasta 60° del frente, cae hasta 0.15 a 130° (la ola rodea la isla).
@@ -56,26 +61,41 @@ export function olaEnSitio(trenes, s, viento) {
   }
   return Math.sqrt(e);
 }
+// Con oleaje del norte: la caleta y su costa, siempre malas (buzos); Anakena, movida; la costa sur queda al otro lado de la isla: puede estar turbia, pero se puede nadar (SUPUESTO).
+const pisoNorte = s => s.afuera ? 3 : llega(0, s) < 0.5 ? 1 : 2;
+const base4 = (sitio, pct) => { const c = CORTES[sitio]; return pct < c[0] ? 0 : pct < c[1] ? 1 : pct < c[2] ? 2 : 3; };
+// Lo peor que puede dejar el viento, sin mirar la ola.
+export function piso(s, viento) {
+  if (!viento) return { nivel: 0, aleja: false };
+  const c = viento.kmh * Math.cos(difAng(viento.dir, s.mira) * Math.PI / 180), aleja = !!s.afuera && -c >= UMBRAL.vientoMovido;
+  const nivel = c >= UMBRAL.vientoNoIr || viento.kmh >= UMBRAL.vientoFuerte ? 3 : c >= UMBRAL.vientoMovido || aleja ? 2 : c >= UMBRAL.vientoAlgo ? 1 : 0;
+  return { nivel, aleja };
+}
+// Junta todos los modelos de ola y de viento: recorre cada caso posible y cuenta en cuántos el mar queda en cada nivel.
+// olas: [{ola, pct, turbia}] uno por modelo; vientos: [{kmh, dir}]; dia: días que faltan.
+export function combinar(sitio, olas, vientos, dia) {
+  const s = SITIOS[sitio], p = olas.map(r => r.ola < UMBRAL.chica ? 0 : r.pct), n = p.length, m = p.reduce((a, b) => a + b, 0) / n, v = p.reduce((a, b) => a + (b - m) ** 2, 0) / n;
+  const [fijo, des] = ERROR[sitio], e = Math.sqrt(fijo + des * v + POR_DIA[Math.max(0, Math.min(6, dia))]), pn = olas.filter(r => r.turbia).length / n;
+  const vs = vientos.length ? vientos.map(w => piso(s, w).nivel) : [0], cu = [0, 0, 0, 0], ol = [0, 0, 0, 0];
+  for (const z of Z) {
+    const q = Math.max(0, Math.min(100, m + e * z)), b = base4(sitio, q);
+    ol[q < OLAS[0] ? 0 : q < OLAS[1] ? 1 : q < OLAS[2] ? 2 : 3] += 1 / Z.length;
+    for (const w of vs) { const k = 1 / (Z.length * vs.length); cu[Math.max(b, w)] += k * (1 - pn); cu[Math.max(b, w, pisoNorte(s))] += k * pn; }
+  }
+  const centro = a => { let t = 0; for (let i = 0; i < 3; i++) { t += a[i]; if (t > 0.5 + 1e-9) return i; } return 3; }; // empate: el más cauto
+  return { nivel: centro(cu), piscina: cu[0], buena: cu[0] + cu[1], pct: m, olas: centro(ol), grandes: ol[2] + ol[3] };
+}
 // viento: {kmh, dir} o null si no hay dato (se informa, no se inventa).
 export function evaluar(sitio, trenes, viento, modelo = 'meteofrance_wave') {
   const s = SITIOS[sitio];
   if (!trenes.some(x => x.h != null)) return { estado: 'sin-datos', ola: null, vientoDisponible: !!viento };
   const ola = olaEnSitio(trenes, s, viento), norte = oleajeNorte(trenes);
-  const pct = percentil(modelo, sitio, ola), [a, b] = CORTES[sitio], base = ola < UMBRAL.chica || pct < a ? 0 : pct < b ? 1 : 2;
-  let nivel = base;
-  let aleja = false;
-  if (norte) nivel = s.afuera ? 2 : Math.max(nivel, 1);
-  if (viento) {
-    const haciaCosta = viento.kmh * Math.max(0, Math.cos(difAng(viento.dir, s.mira) * Math.PI / 180));
-    if (haciaCosta >= UMBRAL.vientoNoIr || viento.kmh >= UMBRAL.vientoFuerte) nivel = 2;
-    else if (haciaCosta >= UMBRAL.vientoMovido) nivel = Math.max(nivel, 1);
-    // Nadando afuera, el viento desde tierra aplana el agua pero aleja de la costa. Límite SUPUESTO.
-    if (s.afuera && viento.kmh * -Math.cos(difAng(viento.dir, s.mira) * Math.PI / 180) >= UMBRAL.vientoMovido) { aleja = true; nivel = Math.max(nivel, 1); }
-  }
-  return { estado: ['piscina', 'movido', 'no-ir'][nivel], ola, pct, turbia: norte, vientoAleja: aleja,
+  const pct = percentil(modelo, sitio, ola), base = base4(sitio, ola < UMBRAL.chica ? 0 : pct), pv = piso(s, viento), aleja = pv.aleja;
+  const nivel = Math.max(base, pv.nivel, norte ? pisoNorte(s) : 0);
+  return { estado: NIVELES[nivel], ola, pct, turbia: norte, vientoAleja: aleja,
     // Caleta: sale nadando desde la orilla junto al motu Hava; si la ola rompe ahí, no hay salida aunque afuera esté bien.
     // Observado: imposible con ola calculada de 1.8 m (29-dic-2026). Límites SUPUESTO.
-    salida: s.afuera ? ['tranquila', 'con cuidado', 'imposible'][base] : undefined, energia: energiaEnSitio(trenes, s), vientoDisponible: !!viento,
+    salida: s.afuera ? ['tranquila', 'con cuidado', 'con cuidado', 'imposible'][base] : undefined, energia: energiaEnSitio(trenes, s), vientoDisponible: !!viento,
     // En Anakena, mientras más grandes las olas, mejor: es aparte del estado para snorkel.
     olas: sitio === 'anakena' ? nivelOlas(pct) : undefined };
 }

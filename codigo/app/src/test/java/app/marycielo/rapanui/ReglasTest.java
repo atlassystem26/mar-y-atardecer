@@ -13,6 +13,11 @@ public class ReglasTest {
       Reglas.Resultado r = Reglas.evaluar(Reglas.sitio(c.getString("s")), t, w == null ? Double.NaN : w.getDouble("kmh"), w == null ? 0 : w.getDouble("dir"), c.getString("m"));
       assertEquals("caso " + i, c.getInt("n"), r.nivel); assertEquals(c.getDouble("ola"), r.ola, 1e-9); assertEquals(c.getDouble("p"), r.pct, 1e-6);
       assertEquals("turbia " + i, c.getBoolean("tu"), r.turbia); assertEquals("aleja " + i, c.getBoolean("al"), r.aleja);
+      List<Reglas.Resultado> os = new ArrayList<>(); List<double[]> vs = new ArrayList<>(); JSONArray q = c.getJSONArray("os"), v = c.getJSONArray("vs"); JSONObject e = c.getJSONObject("c");
+      for (int k = 0; k < q.length(); k++) { Reglas.Resultado x = new Reglas.Resultado(); x.ola = q.getJSONObject(k).getDouble("ola"); x.pct = q.getJSONObject(k).getDouble("pct"); x.turbia = q.getJSONObject(k).getBoolean("turbia"); os.add(x); }
+      for (int k = 0; k < v.length(); k++) vs.add(new double[] {v.getJSONObject(k).getDouble("kmh"), v.getJSONObject(k).getDouble("dir")});
+      Reglas.Junto j = Reglas.combinar(Reglas.sitio(c.getString("s")), os, vs, c.getInt("di"));
+      assertEquals("junto " + i, e.getInt("nivel"), j.nivel); assertEquals(e.getDouble("buena"), j.buena, 1e-9); assertEquals(e.getDouble("piscina"), j.piscina, 1e-9); assertEquals(e.getInt("olas"), j.olas); assertEquals(e.getDouble("grandes"), j.grandes, 1e-9);
     }
   }
   @Test public void seguridad() {
@@ -27,7 +32,7 @@ public class ReglasTest {
   static JSONObject armado(boolean faltan) throws Exception {
     List<JSONArray> mar = new ArrayList<>(); int i = 0;
     for (String m : Pronostico.MAR) mar.add(faltan && i++ < 2 ? null : new JSONArray(lee("mar_" + m + ".json")));
-    return Pronostico.armar(new JSONArray(lee("aire.json")), new JSONArray(lee("agua.json")), mar, 1798590000000L);
+    return Pronostico.armar(new JSONArray(lee("aire.json")), new JSONArray(lee("viento.json")), new JSONArray(lee("agua.json")), mar, 1798590000000L);
   }
   @Test public void conRespuestasReales() throws Exception {
     JSONObject o = armado(false); assertTrue(o.getJSONObject("dias").length() >= 6);
@@ -39,6 +44,14 @@ public class ReglasTest {
   }
   static long hora(String t) { return java.time.LocalDateTime.parse(t).atZone(java.time.ZoneId.of("Pacific/Easter")).toInstant().toEpochMilli(); }
   static String mom(String t, String aj) throws Exception { return String.join(" ", Datos.momento(hora(t), new JSONObject(aj))); }
+  @Test public void notasDeAntes() throws Exception {
+    JSONArray a = Datos.migrarNotas(new JSONArray("[{sitio:'vinapu',real:2,dijo:{nivel:1}},{sitio:'anakena',real:3},{sitio:'vinapu',real:1,escala:4}]"));
+    assertEquals(3, a.getJSONObject(0).getInt("real")); assertEquals(2, a.getJSONObject(0).getJSONObject("dijo").getInt("nivel")); assertEquals(3, a.getJSONObject(1).getInt("real")); assertEquals(1, a.getJSONObject(2).getInt("real"));
+    assertEquals(a.toString(), Datos.migrarNotas(new JSONArray(a.toString())).toString());
+  }
+  @Test public void botonVuelveSolo() {
+    assertEquals("mar", Datos.vigente("mar", 1000 + Datos.RATO, 1000)); assertEquals("", Datos.vigente("mar", 1000 + Datos.RATO, 1001 + Datos.RATO)); assertEquals("", Datos.vigente("mar", 9000 + Datos.RATO, 1000));
+  }
   @Test public void sitiosElegidosAntes() throws Exception {
     assertEquals("[\"vinapu\",\"hangatee\",\"hangakioe\"]", Datos.migrar(new JSONObject("{sitios:['vaihu','vinapu']}")).getJSONArray("sitios").toString());
     assertEquals(1, Datos.migrar(new JSONObject("{sitios:['vinapu'],sitios5:true}")).getJSONArray("sitios").length()); assertFalse(Datos.migrar(new JSONObject()).has("sitios"));
@@ -53,10 +66,10 @@ public class ReglasTest {
   }
   static Reglas.Resultado vin(List<Reglas.Tren> t) { return Reglas.evaluar(Reglas.sitio("vinapu"), t, Double.NaN, 0, "ecmwf_wam"); }
   @Test public void reglasQueLleganConUnaVersion() throws Exception {
-    List<Reglas.Tren> t = List.of(new Reglas.Tren(3, 165, 12)); double ola = vin(t).ola; assertEquals(2, vin(t).nivel);
+    List<Reglas.Tren> t = List.of(new Reglas.Tren(3, 165, 12)); double ola = vin(t).ola; assertEquals(3, vin(t).nivel);
     try {
-      Reglas.aplicar(new JSONObject("{cortes:{vinapu:[98,99.9]}}")); assertTrue(vin(t).nivel < 2);
-      for (String malo : new String[] {"{cortes:{vinapu:[60,20]}}", "{cortes:{olas:[10,20,120]}}", "{sitios:{vinapu:{sombraFactor:3}}}"}) try { Reglas.aplicar(new JSONObject(malo)); fail(malo); } catch (JSONException e) { assertEquals(98, Reglas.CORTES[0][0], 0); }
+      Reglas.aplicar(new JSONObject("{cortes:{vinapu:[97,98,99.9]}}")); assertTrue(vin(t).nivel < 3);
+      for (String malo : new String[] {"{cortes:{vinapu:[60,20,70]}}", "{cortes:{olas:[10,20,120]}}", "{sitios:{vinapu:{sombraFactor:3}}}"}) try { Reglas.aplicar(new JSONObject(malo)); fail(malo); } catch (JSONException e) { assertEquals(97, Reglas.CORTES[0][0], 0); }
       Reglas.aplicar(new JSONObject("{sitios:{vinapu:{mira:0}}}")); assertTrue(vin(t).ola < ola); assertEquals("hangaroa", Reglas.SITIOS[2].id);
     } finally { Reglas.aplicar(null); }
     assertEquals(ola, vin(t).ola, 0);

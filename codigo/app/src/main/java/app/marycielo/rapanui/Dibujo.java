@@ -9,38 +9,41 @@ import org.json.JSONObject;
 /** El widget: qué dice y cómo se dibuja. No depende de Android, así se puede probar y mirar sin teléfono. */
 final class Dibujo {
   static final String[] IDS = {"vinapu", "hangatee", "hangaroa", "hangakioe", "anakena"}, NOMBRE = {"Vinapu", "Hanga Te'e", "Caleta", "Hanga Kio'e", "Anakena"};
-  static final String[] ESTADO = {"Piscina", "Movido", "No ir"}, OLAS = {"Sin olas", "Chicas", "Buenas", "Enormes"}, CIELO = {"Tapado", "Puede ser", "Despejado", "Promete"}, NOTA = {"Mala", "Regular", "Buena", "Excelente"};
-  /** tono: 0 verde, 1 ámbar, 2 rojo, 3 olas, 4 dudoso. dibujo: tamaño de la ola del ícono. */
+  static final String[] ESTADO = {"Piscina", "Bueno", "Movido", "No ir"}, OLAS = {"Sin olas", "Chicas", "Buenas", "Enormes"}, CIELO = {"Tapado", "Puede ser", "Despejado", "Promete"}, NOTA = {"Mala", "Regular", "Buena", "Excelente"};
+  /** tono: 0 verde, 1 verde claro, 2 ámbar, 3 rojo, 4 olas, 5 dudoso. dibujo: tamaño de la ola del ícono. */
   static final class Sitio { String nombre, estado; int tono, dibujo; }
   static final class Datito { int icono; String valor, nota; }
   String cuando = "", titulo = "Mar y atardecer", datos = "", leido = "";
   final List<Sitio> sitios = new ArrayList<>(); final List<Datito> datitos = new ArrayList<>();
   /** De noche el widget cambia a estrellas: % despejado por hora, y cuáles son las mejores. */
-  boolean deNoche; int[] despejado, horas; boolean[] mejores, pasadas; String luna = "";
+  boolean deNoche, cambia; int[] despejado, horas; boolean[] mejores, pasadas; String luna = "";
   double[] marea; float mareaHora = -1; int lunaIlum = -1; boolean lunaCrece;
 
   static Dibujo aviso(String titulo, String detalle) { Dibujo d = new Dibujo(); d.titulo = titulo; d.cuando = detalle; d.leido = titulo + ". " + detalle; return d; }
 
-  static Dibujo leer(String guardado, String error, boolean cargando, JSONObject aj, long ahora) throws JSONException {
+  /** vista: "mar" o "noche" si la persona lo eligió con el botón; vacío, según la hora. */
+  static Dibujo leer(String guardado, String error, boolean cargando, JSONObject aj, String vista, long ahora) throws JSONException {
     if (guardado.isEmpty()) return aviso(cargando ? "Actualizando…" : "Mar y atardecer", error.isEmpty() ? "Toca la flecha para traer el pronóstico" : error + ". Revisa la conexión");
     String[] t = Datos.momento(ahora, aj); JSONObject o = new JSONObject(guardado), dias = o.getJSONObject("dias"), dia = dias.optJSONObject(t[0]), h = dia == null ? null : dia.getJSONObject("horas").optJSONObject(t[1]);
     if (h == null) return aviso("Pronóstico vencido", cargando ? "Actualizando…" : "Toca la flecha para actualizar");
     Dibujo d = new Dibujo(); d.cuando = t[2] + " a las " + t[1] + ":00";
     long gen = o.getLong("generado"); d.datos = cargando ? "actualizando…" : !error.isEmpty() ? "sin conexión" : "datos " + Datos.formato(ahora - gen > 20 * 3600000L ? "HH:mm 'del' d/M" : "HH:mm", gen);
-    JSONArray ver = aj.optJSONArray("sitios"); String mejor = null; int mn = 9, ms = 9; double mp = 999; JSONObject an = null;
+    JSONArray ver = aj.optJSONArray("sitios"); String mejor = null; int mn = 9, mb = -1; double mp = 999; boolean seg = false; JSONObject an = null;
     for (int i = 0; i < IDS.length; i++) {
       JSONObject s = h.optJSONObject(IDS[i]); if (s == null || !elegido(ver, IDS[i])) continue;
-      boolean ana = IDS[i].equals("anakena"), olas = ana && !(s.getInt("nivel") == 0 && s.getInt("olas") == 0); int n = s.getInt(olas ? "olas" : "nivel"); boolean duda = s.getString(olas ? "olasSeguridad" : "seguridad").equals("baja");
-      Sitio x = new Sitio(); x.nombre = NOMBRE[i]; x.estado = (olas ? OLAS : ESTADO)[n] + (duda ? "?" : ""); x.tono = duda ? 4 : olas ? 3 : n; x.dibujo = olas ? n : n; d.sitios.add(x);
+      boolean ana = IDS[i].equals("anakena"), olas = ana && s.getInt("olas") >= 1 && !(s.getInt("nivel") <= 1 && s.getInt("olas") < 2); int n = s.getInt(olas ? "olas" : "nivel"); boolean duda = s.getString(olas ? "olasSeguridad" : "seguridad").equals("baja");
+      Sitio x = new Sitio(); x.nombre = NOMBRE[i]; x.estado = (olas ? OLAS : ESTADO)[n] + (duda ? "?" : ""); x.tono = duda ? 5 : olas ? 4 : n; x.dibujo = n; d.sitios.add(x);
       if (olas) an = s;
-      if (!ana || s.getInt("nivel") == 0) {
-        int nv = s.getInt("nivel"), sg = s.getString("seguridad").equals("alta") ? 0 : s.getString("seguridad").equals("media") ? 1 : 2; double p = s.optDouble("pct", 50);
-        if (nv < mn || nv == mn && (sg < ms || sg == ms && p < mp)) { mn = nv; ms = sg; mp = p; mejor = NOMBRE[i]; }
+      if (!ana || s.getInt("nivel") <= 1) {
+        int nv = s.getInt("nivel"), b = s.optInt("buena", 50); double p = s.optDouble("pct", 50);
+        if (b > mb || b == mb && (nv < mn || nv == mn && p < mp)) { mn = nv; mb = b; mp = p; mejor = NOMBRE[i]; seg = !s.getString("seguridad").equals("baja"); }
       }
     }
     boolean grandes = an != null && an.getInt("olas") >= 2 && !an.getString("olasSeguridad").equals("baja");
-    d.titulo = mejor != null && mn == 0 && ms < 2 ? "Piscina en " + mejor : grandes ? "Olas " + OLAS[an.getInt("olas")].toLowerCase() + " en Anakena" : mejor != null && mn <= 1 ? "Lo más tranquilo: " + mejor : mejor != null ? "No es día de snorkel" : "Anakena: " + (an == null ? "" : OLAS[an.getInt("olas")].toLowerCase());
+    d.titulo = mejor != null && mn <= 1 && seg ? (mn == 0 ? "Piscina en " : "Buen snorkel en ") + mejor : grandes ? "Olas " + OLAS[an.getInt("olas")].toLowerCase() + " en Anakena" : mejor != null && mn <= 1 ? mejor + ", con dudas" : mejor != null && mn == 2 ? "Lo más tranquilo: " + mejor : mejor != null ? "No es día de snorkel" : "Anakena: " + (an == null ? "" : OLAS[an.getInt("olas")].toLowerCase());
 
+    int prob = d.titulo.startsWith("Olas") || d.titulo.startsWith("Anakena:") ? an == null ? -1 : an.optInt("grandes", -1) : mb;
+    if (prob >= 0 && !d.titulo.startsWith("Lo más") && !d.titulo.startsWith("No es") && !d.titulo.startsWith("Anakena:")) d.cuando += ", " + prob + "% probable";
     JSONObject no = Noche.actual(o, ahora), de = dias.optJSONObject(Datos.formato("yyyy-MM-dd", ahora));
     // Aunque el mar ya muestre mañana, el atardecer de hoy sigue ahí hasta que el sol se pone.
     JSONObject a = (no != null && de != null && ahora < no.getLong("puesta") ? de : dia).optJSONObject("atardecer"); if (a != null) d.dato(0, a.getString("hora"), CIELO[a.getInt("cielo")] + (a.getString("seguridad").equals("baja") ? "?" : ""));
@@ -52,7 +55,8 @@ final class Dibujo {
       int i0 = (int) Math.round((Noche.mediodia(t[0]) - Noche.mediodia(m.getString("desde").substring(0, 10))) / 3600000.0); JSONArray v = m.getJSONArray("nivel");
       if (i0 >= 0 && i0 + 23 < v.length()) { d.marea = new double[i0 + 24 < v.length() ? 25 : 24]; for (int i = 0; i < d.marea.length; i++) { d.marea[i] = v.optDouble(i0 + i, Double.NaN); if (Double.isNaN(d.marea[i])) { d.marea = null; break; } } d.mareaHora = Integer.parseInt(t[1]); }
     }
-    if (no != null && ahora >= no.getLong("puesta") && !oculto(aj, "noche")) d.noche(no, ahora, mejor == null ? "" : mn == 2 ? "No ir" : mejor, t[2]);
+    d.cambia = no != null && !oculto(aj, "noche");
+    if (d.cambia && (vista.isEmpty() ? ahora >= no.getLong("puesta") : vista.equals("noche"))) d.noche(no, ahora, mejor == null ? "" : mn == 3 ? "No ir" : mejor, t[2]);
     StringBuilder b = new StringBuilder(d.cuando + ". " + d.titulo + ". "); for (Sitio x : d.sitios) b.append(x.nombre).append(": ").append(x.estado).append(". ");
     for (Datito x : d.datitos) b.append(x.icono == 0 ? "Atardecer " : "").append(x.nota).append(" ").append(x.valor).append(". "); d.leido = b.toString();
     return d;
@@ -73,7 +77,7 @@ final class Dibujo {
   private void dato(int icono, String valor, String nota) { Datito x = new Datito(); x.icono = icono; x.valor = valor; x.nota = nota; datitos.add(x); }
 
   // ---- Dibujo ----
-  private static final int[] OSCURO = {0xFF86E5AE, 0xFFFFCB6B, 0xFFFF9C8C, 0xFF85CBFF, 0xFFCBD5DA}, CLARO = {0xFF0E7A42, 0xFF9A5B00, 0xFFC0341F, 0xFF0B5FAE, 0xFF5B6B72}, FUERTE = {0xFF00703C, 0xFFFFD21F, 0xFFC42D15, 0xFF005BBB, 0xFFD5DBDE};
+  private static final int[] OSCURO = {0xFF86E5AE, 0xFFD2EA7E, 0xFFFFCB6B, 0xFFFF9C8C, 0xFF85CBFF, 0xFFCBD5DA}, CLARO = {0xFF0E7A42, 0xFF587400, 0xFF9A5B00, 0xFFC0341F, 0xFF0B5FAE, 0xFF5B6B72}, FUERTE = {0xFF00703C, 0xFF9BD04A, 0xFFFFD21F, 0xFFC42D15, 0xFF005BBB, 0xFFD5DBDE};
   static float cabe(Lienzo g, String s, float tam, float min, int f, float w) { while (tam > min && g.ancho(s, tam, f) > w) tam -= 0.5f; return tam; }
 
   void pintar(Lienzo g, float w, float h, Aspecto a) {
@@ -81,9 +85,11 @@ final class Dibujo {
     adorno(g, w, h, a);
     // Botón de actualizar: es el sol, la luna o una burbuja, según el aspecto.
     float bx = w - 29, by = 29; g.circulo(bx, by, 17, a.boton); flecha(g, bx, by, 0xFF16323A);
+    // Botón para pasar del mar a las estrellas y al revés: muestra lo que se verá al tocarlo.
+    float der = cambia ? 106 : 74; if (cambia) { g.circulo(bx - 40, by, 17, a.boton); if (deNoche) ola(g, bx - 40, by, 13, 1, 0xFF16323A); else estrella(g, bx - 40, by + 0.5f, 10, 0xFF16323A); }
     String c = cuando + (datos.isEmpty() || chico ? "" : " · " + datos);
-    g.texto(c, m, 23, cabe(g, c, 12, 9, 0, w - 66), 0, a.suave, 0);
-    float base = a.titulo != null ? 30 : 22, tt = cabe(g, titulo, base, a.titulo != null ? 17 : 11, 2, w - 74); g.texto(titulo, m, 47, tt, 2, a.tinta, 0);
+    g.texto(c, m, 23, cabe(g, c, 12, 8, 0, w - der + 4), 0, a.suave, 0);
+    String titulo = chico ? this.titulo.replace(" para estrellas", "").replace("Lo más tranquilo: ", "Mejor: ") : this.titulo; float base = a.titulo != null ? 30 : 22, tt = cabe(g, titulo, base, a.titulo != null ? 14 : 10, 2, w - der); g.texto(titulo, m, 47, tt, 2, a.tinta, 0);
     if (sitios.isEmpty() && datitos.isEmpty()) return;
     boolean bajo = chico && h < 215; y = 58; float pie = bajo ? 28 : 44, libre = h - y - pie - 12; if (deNoche) cielo(g, m, y, w - 2 * m, libre - 2, a);
     int col = chico && sitios.size() > 2 ? 2 : Math.max(1, sitios.size()), filas = (sitios.size() + col - 1) / col;
@@ -99,7 +105,7 @@ final class Dibujo {
     }
   }
   private static void tarjeta(Lienzo g, float x, float y, float w, float h, Sitio s, Aspecto a) {
-    boolean lleno = a == Aspecto.vistazo; int color = lleno ? FUERTE[s.tono] : (a.fondoClaro() ? CLARO : OSCURO)[s.tono], sobre = lleno ? (s.tono == 1 || s.tono == 4 ? 0xFF111111 : 0xFFFFFFFF) : a.tinta;
+    boolean lleno = a == Aspecto.vistazo; int color = lleno ? FUERTE[s.tono] : (a.fondoClaro() ? CLARO : OSCURO)[s.tono], sobre = lleno ? (s.tono == 1 || s.tono == 2 || s.tono == 5 ? 0xFF111111 : 0xFFFFFFFF) : a.tinta;
     g.caja(x, y, w, h, lleno ? 4 : 14, lleno ? color : a.tarjeta);
     boolean lado = h < 66; float r = lado ? Math.min(13, h / 2 - 5) : Math.min(16, (h - 40) / 2);
     float cx = lado ? x + 8 + r : x + w / 2, cy = lado ? y + h / 2 : y + 8 + r; int dentro = lleno ? color : a.fondoClaro() ? 0xFFFFFFFF : 0xFF0A2430;

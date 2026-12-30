@@ -12,17 +12,23 @@ import org.json.JSONException;
 
 public class Widget extends AppWidgetProvider {
   static final String NOCHE = "app.marycielo.rapanui.NOCHE", MAR = "app.marycielo.rapanui.MAR";
+  /** El botón cambia entre mar y estrellas; pasado un rato, vuelve solo a lo que toca por la hora. */
+  static final String CAMBIAR = "app.marycielo.rapanui.CAMBIAR", VOLVER = "app.marycielo.rapanui.VOLVER";
   static final String REFRESCAR = "app.marycielo.rapanui.REFRESCAR";
 
   @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { pintar(c, false); Refresco.pedir(c); }
   @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { pintar(c, false); }
   @Override public void onReceive(Context c, Intent i) {
-    if (REFRESCAR.equals(i.getAction())) { pintar(c, true); Refresco.pedir(c); } else super.onReceive(c, i);
+    if (CAMBIAR.equals(i.getAction())) {
+      long t = System.currentTimeMillis(); Datos.elegir(c, i.getBooleanExtra("noche", false) ? "noche" : "mar", t); pintar(c, false);
+      c.getSystemService(android.app.AlarmManager.class).set(android.app.AlarmManager.RTC, t + Datos.RATO + 1000, PendingIntent.getBroadcast(c, 0, new Intent(c, Widget.class).setAction(VOLVER), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+    } else if (VOLVER.equals(i.getAction())) pintar(c, false);
+    else if (REFRESCAR.equals(i.getAction())) { pintar(c, true); Refresco.pedir(c); } else super.onReceive(c, i);
   }
   static void pintar(Context c, boolean cargando) {
     AppWidgetManager m = AppWidgetManager.getInstance(c); if (m == null) return;
     int[] ids = m.getAppWidgetIds(new ComponentName(c, Widget.class)); if (ids.length == 0) return;
-    Dibujo d; try { d = Dibujo.leer(Datos.pronostico(c), Datos.error(c), cargando, Datos.ajustes(c), System.currentTimeMillis()); } catch (JSONException | RuntimeException e) { d = Dibujo.aviso("Mar y atardecer", "Abre la app para ver el pronóstico"); }
+    Dibujo d; try { d = Dibujo.leer(Datos.pronostico(c), Datos.error(c), cargando, Datos.ajustes(c), Datos.vista(c, System.currentTimeMillis()), System.currentTimeMillis()); } catch (JSONException | RuntimeException e) { d = Dibujo.aviso("Mar y atardecer", "Abre la app para ver el pronóstico"); }
     Aspecto a = Aspecto.de(Datos.ajustes(c).optString("aspecto"));
     for (int id : ids) {
       Bundle o = m.getAppWidgetOptions(id);
@@ -41,6 +47,8 @@ public class Widget extends AppWidgetProvider {
     int f = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
     v.setOnClickPendingIntent(R.id.dibujo, PendingIntent.getActivity(c, 0, new Intent(c, Principal.class).setAction(d.deNoche ? NOCHE : MAR), f));
     v.setOnClickPendingIntent(R.id.refrescar, PendingIntent.getBroadcast(c, 0, new Intent(c, Widget.class).setAction(REFRESCAR), f));
+    v.setViewVisibility(R.id.cambiar, d.cambia ? android.view.View.VISIBLE : android.view.View.GONE); v.setContentDescription(R.id.cambiar, c.getString(d.deNoche ? R.string.ver_mar : R.string.ver_noche));
+    v.setOnClickPendingIntent(R.id.cambiar, PendingIntent.getBroadcast(c, 0, new Intent(c, Widget.class).setAction(CAMBIAR).putExtra("noche", !d.deNoche), f));
     return v;
   }
 }
