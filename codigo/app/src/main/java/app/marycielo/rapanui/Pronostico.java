@@ -15,7 +15,7 @@ final class Pronostico {
   static final String[] VIENTO = {"ecmwf_ifs025", "gfs_seamless", "icon_seamless", "gem_seamless", "meteofrance_seamless", "ukmo_seamless", "jma_seamless", "ecmwf_aifs025_single"};
   static final String[] TREN = {"wind_wave", "swell_wave", "secondary_swell_wave", "tertiary_swell_wave"};
   /** Sube cuando cambia lo que se guarda: así la app nueva no se queda con datos viejos. */
-  static final int V = 8;
+  static final int V = 9;
   static final int DESDE = 8, HASTA = 20;
 
   static String base() {
@@ -63,19 +63,9 @@ final class Pronostico {
   static int porciento(double p) { return (int) Math.max(5, Math.min(95, Math.round(p * 20) * 5)); }
   /** El valor central; si hay empate, el mayor (para el snorkel, el más cauto). */
   static int central(List<Integer> v) { List<Integer> a = new ArrayList<>(v); a.sort(null); return a.get(a.size() / 2); }
-  static int centralBajo(List<Integer> v) { List<Integer> a = new ArrayList<>(v); a.sort(null); return a.get((a.size() - 1) / 2); }
-
-  /** 0 tapado, 1 puede ser, 2 despejado, 3 promete. Primera versión, sin calibrar. */
-  static int cielo(double baja, double media, double alta) {
-    if (Double.isNaN(baja) || Double.isNaN(media) || Double.isNaN(alta)) return -1;
-    double color = Math.max(media, alta);
-    if (baja >= 60 || media > 85) return 0;
-    if (baja >= 35) return 1;
-    return color < 20 ? 2 : 3;
-  }
 
   /** mar: una respuesta por modelo, o null si ese modelo falló. vientos: null si falló; entonces usa el viento de aire. */
-  static JSONObject armar(JSONArray aire, JSONArray vientos, JSONArray agua, List<JSONArray> mar, long ahora) throws JSONException {
+  static JSONObject armar(JSONArray aire, JSONArray vientos, JSONArray agua, List<JSONArray> mar, JSONArray lejos, long ahora) throws JSONException {
     int hay = 0; for (JSONArray m : mar) if (m != null) hay++;
     if (hay < 3) throw new JSONException("faltan modelos de oleaje");
     JSONObject dias = new JSONObject();
@@ -85,9 +75,9 @@ final class Pronostico {
       JSONArray t = ha.getJSONArray("time");
       for (int j = 0; j < t.length(); j++) {
         String ts = t.getString(j); int hora = Integer.parseInt(ts.substring(11, 13)); if (hora < DESDE || hora > HASTA || busca(hs, ts) < 0) continue;
-        double x = 0, y = 0; List<Double> vel = new ArrayList<>(), tem = new ArrayList<>();
+        double x = 0, y = 0; List<Double> vel = new ArrayList<>(), tem = new ArrayList<>(), nub = new ArrayList<>(), llu = new ArrayList<>();
         List<double[]> cada = new ArrayList<>(); int jv = busca(hv, ts);
-        for (String m : AIRE) tem.add(num(ha, "temperature_2m_" + m, j));
+        for (String m : AIRE) { tem.add(num(ha, "temperature_2m_" + m, j)); llu.add(num(ha, "precipitation_" + m, j)); nub.add(100 * (1 - (1 - num(ha, "cloud_cover_low_" + m, j) / 100) * (1 - num(ha, "cloud_cover_mid_" + m, j) / 100))); }
         for (String m : vientos == null ? AIRE : VIENTO) {
           double v = num(hv, "wind_speed_10m_" + m, jv), d = num(hv, "wind_direction_10m_" + m, jv);
           if (Double.isNaN(v) || Double.isNaN(d)) continue;
@@ -114,7 +104,7 @@ final class Pronostico {
         if (s.id.equals("anakena")) { o.put("olas", r.olas); o.put("grandes", porciento(r.grandes)); o.put("olasSeguridad", claridad(r.grandes, todo));
           List<Double> seg = new ArrayList<>(); double lo = 99, hi = 0; for (Reglas.Resultado q : res) { if (q.seg > 0) seg.add(q.seg); lo = Math.min(lo, q.ola); hi = Math.max(hi, q.ola); }
           o.put("desde", seguro(lo)); o.put("hasta", seguro(hi)); o.put("seg", seguro(mediana(seg))); if (!Double.isNaN(kmh)) o.put("cara", Reglas.cara(s, kmh, dir)); }
-        o.put("viento", seguro(kmh)); o.put("vientoDir", seguro(dir)); o.put("aire", seguro(mediana(tem))); o.put("agua", seguro(sst)); o.put("aguaTexto", Reglas.agua(sst));
+        o.put("viento", seguro(kmh)); o.put("vientoDir", seguro(dir)); o.put("aire", seguro(mediana(tem))); o.put("nubes", seguro(mediana(nub))); o.put("lluvia", seguro(mediana(llu))); o.put("agua", seguro(sst)); o.put("aguaTexto", Reglas.agua(sst));
         String f = ts.substring(0, 10);
         JSONObject dia = dias.optJSONObject(f); if (dia == null) { dia = new JSONObject(); dia.put("horas", new JSONObject()); dias.put(f, dia); }
         JSONObject horas = dia.getJSONObject("horas"); String hh = ts.substring(11, 13);
@@ -123,20 +113,10 @@ final class Pronostico {
       }
     }
     // Atardecer: el punto de Hanga Roa sirve para Tahai y la caleta.
-    JSONObject costa = aire.getJSONObject(2), hc = costa.getJSONObject("hourly"), dc = costa.getJSONObject("daily");
-    JSONArray fechas = dc.getJSONArray("time");
+    JSONObject costa = aire.getJSONObject(2), hc = costa.getJSONObject("hourly"); JSONArray fechas = costa.getJSONObject("daily").getJSONArray("time");
     for (int i = 0; i < fechas.length(); i++) {
       JSONObject dia = dias.optJSONObject(fechas.getString(i)); if (dia == null) continue;
-      String puesta = null; List<Integer> v = new ArrayList<>();
-      for (String m : AIRE) {
-        JSONArray a = dc.optJSONArray("sunset_" + m); if (a == null || a.isNull(i)) continue;
-        if (puesta == null) puesta = a.getString(i);
-        int j = busca(hc, a.getString(i).substring(0, 13) + ":00");
-        int c = cielo(num(hc, "cloud_cover_low_" + m, j), num(hc, "cloud_cover_mid_" + m, j), num(hc, "cloud_cover_high_" + m, j)); if (c >= 0) v.add(c);
-      }
-      if (puesta != null && !v.isEmpty()) {
-        JSONObject a = new JSONObject(); a.put("hora", puesta.substring(11, 16)); a.put("cielo", centralBajo(v)); a.put("seguridad", seguridad(v, AIRE.length)); dia.put("atardecer", a);
-      }
+      JSONObject a = Tarde.armar(fechas.getString(i), hc, lejos); if (a != null) dia.put("atardecer", a);
     }
     JSONObject ayer = null;
     for (int i = 0; i < fechas.length(); i++) {

@@ -36,7 +36,8 @@ final class Datos {
       List<JSONArray> mar = new ArrayList<>();
       for (String m : Pronostico.MAR) { try { mar.add(pide(Pronostico.urlMar(m))); } catch (IOException | JSONException e) { mar.add(null); } }
       JSONArray viento = null; try { viento = pide(Pronostico.urlViento()); } catch (IOException | JSONException e) { /* queda el viento de aire */ }
-      JSONObject o = Pronostico.armar(aire, viento, agua, mar, System.currentTimeMillis());
+      JSONArray lejos = null; try { lejos = pide(Tarde.url(System.currentTimeMillis())); } catch (IOException | JSONException e) { /* el puntaje usa las nubes de la isla */ }
+      JSONObject o = Pronostico.armar(aire, viento, agua, mar, lejos, System.currentTimeMillis());
       prefs(c).edit().putString("pronostico", o.toString()).putString("error", "").commit();
       return true;
     } catch (IOException | JSONException | RuntimeException e) {
@@ -57,7 +58,7 @@ final class Datos {
   }
 
   static final long RATO = 30 * 60000L;
-  /** Lo que la persona eligió ver con el botón del widget ("mar" o "noche"), o nada si ya pasó el rato. */
+  /** Lo que la persona eligió ver con el botón del widget ("mar", "tarde" o "noche"), o nada si ya pasó el rato. */
   static String vista(Context c, long ahora) { return vigente(prefs(c).getString("vista", ""), prefs(c).getLong("vistaHasta", 0), ahora); }
   static String vigente(String v, long hasta, long ahora) { return ahora < hasta && hasta - ahora <= RATO ? v : ""; }
   static void elegir(Context c, String v, long ahora) { prefs(c).edit().putString("vista", v).putLong("vistaHasta", ahora + RATO).commit(); }
@@ -73,7 +74,7 @@ final class Datos {
     if (h < Pronostico.DESDE) h = Pronostico.DESDE;
     return new String[] {formato("yyyy-MM-dd", k.getTimeInMillis()), String.format(Locale.ROOT, "%02d", h), dia};
   }
-  private static boolean libre(Calendar k, JSONObject aj) {
+  static boolean libre(Calendar k, JSONObject aj) {
     int d = k.get(Calendar.DAY_OF_WEEK) - 1; JSONArray l = aj.optJSONArray("libres");
     if (l == null) return d == 0 || d == 6;
     for (int i = 0; i < l.length(); i++) if (l.optInt(i, -1) == d) return true;
@@ -100,7 +101,7 @@ final class Datos {
   }
   /** Guarda cómo estaba el mar junto con lo que la app decía a esa hora, para contar aciertos. */
   static synchronized void anotar(Context c, String sitio, int real) throws JSONException {
-    long t = System.currentTimeMillis(); Reglas.sitio(sitio);
+    long t = System.currentTimeMillis(); boolean sol = sitio.equals("atardecer"); if (!sol) Reglas.sitio(sitio);
     JSONObject n = new JSONObject(); n.put("t", t); n.put("cuando", formato("yyyy-MM-dd HH:mm", t)); n.put("sitio", sitio); n.put("real", real); n.put("escala", 4);
     Calendar k = Calendar.getInstance(ISLA); k.setTimeInMillis(t);
     int h = Math.max(Pronostico.DESDE, Math.min(Pronostico.HASTA, k.get(Calendar.HOUR_OF_DAY) + (k.get(Calendar.MINUTE) >= 30 ? 1 : 0)));
@@ -108,7 +109,8 @@ final class Datos {
     if (!p.isEmpty()) {
       JSONObject d = new JSONObject(p).getJSONObject("dias").optJSONObject(formato("yyyy-MM-dd", t));
       JSONObject o = d == null ? null : d.getJSONObject("horas").optJSONObject(String.format(Locale.ROOT, "%02d", h));
-      if (o != null && o.has(sitio)) n.put("dijo", o.getJSONObject(sitio));
+      if (sol) { if (d != null && d.has(sitio)) n.put("dijo", d.getJSONObject(sitio)); }
+      else if (o != null && o.has(sitio)) n.put("dijo", o.getJSONObject(sitio));
     }
     JSONArray a = new JSONArray(notas(c)); a.put(n); prefs(c).edit().putString("notas", a.toString()).commit();
   }

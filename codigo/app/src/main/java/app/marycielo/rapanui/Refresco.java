@@ -17,7 +17,7 @@ public class Refresco extends JobService {
       s.schedule(new JobInfo.Builder(1, new ComponentName(c, Refresco.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build());
   }
   @Override public boolean onStartJob(JobParameters p) {
-    new Thread(() -> { Datos.actualizar(this); Version.buscar(this, false); Widget.pintar(this, false); jobFinished(p, false); }).start();
+    new Thread(() -> { Datos.actualizar(this); Aviso.revisar(this); Version.buscar(this, false); Widget.pintar(this, false); jobFinished(p, false); }).start();
     return true;
   }
   @Override public boolean onStopJob(JobParameters p) { return true; }

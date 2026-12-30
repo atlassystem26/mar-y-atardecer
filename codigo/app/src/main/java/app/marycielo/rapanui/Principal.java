@@ -54,7 +54,7 @@ public class Principal extends Activity {
     setContentView(w);
     vestir();
     abrir();
-    recibir(getIntent());
+    recibir(getIntent()); Aviso.programar(this);
   }
   /** Abre la pantalla. Si una versión descargada no responde en 10 segundos, vuelve a la que vino con la app. */
   private void abrir() {
@@ -76,10 +76,19 @@ public class Principal extends Activity {
   @Override protected void onDestroy() { w.destroy(); super.onDestroy(); }
   @Override public void onBackPressed() { w.evaluateJavascript("!!(window.atras&&atras())", r -> { if (!"true".equals(r)) finish(); }); }
 
+  /** Pide permiso para avisar; si ya se negó antes, abre los ajustes del teléfono. */
+  private void permitir() {
+    if (Aviso.permiso(this)) { avisa(); return; }
+    boolean primera = !Datos.prefs(this).getBoolean("pidioAvisos", false); Datos.prefs(this).edit().putBoolean("pidioAvisos", true).apply();
+    if (Build.VERSION.SDK_INT >= 33 && (primera || shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS))) requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+    else startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+  }
+  @Override public void onRequestPermissionsResult(int n, String[] p, int[] r) { super.onRequestPermissionsResult(n, p, r); avisa(); }
+
   /** Respuesta del instalador del teléfono. */
   @SuppressWarnings("deprecation")
   private void recibir(Intent i) {
-    if (i != null && Widget.NOCHE.equals(i.getAction())) { pestana = "noche"; setIntent(new Intent()); avisa(); return; }
+    String ac = i == null ? null : i.getAction(); if (Widget.NOCHE.equals(ac) || Widget.TARDE.equals(ac) || Widget.MAR.equals(ac)) { pestana = Widget.NOCHE.equals(ac) ? "noche" : Widget.TARDE.equals(ac) ? "tarde" : "mar"; setIntent(new Intent()); avisa(); return; }
     if (i == null || !Version.INSTALAR.equals(i.getAction()) || !i.hasExtra(PackageInstaller.EXTRA_STATUS)) return;
     int e = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE); setIntent(new Intent());
     if (e == PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -115,8 +124,11 @@ public class Principal extends Activity {
     @JavascriptInterface public String ajustes() { return Datos.ajustes(Principal.this).toString(); }
     @JavascriptInterface public void guardarAjustes(String s) {
       try { Datos.prefs(Principal.this).edit().putString("ajustes", new JSONObject(s).toString()).commit(); } catch (JSONException e) { return; }
-      runOnUiThread(() -> { vestir(); Widget.pintar(getApplicationContext(), false); });
+      runOnUiThread(() -> { vestir(); Aviso.programar(getApplicationContext()); Widget.pintar(getApplicationContext(), false); });
     }
+    @JavascriptInterface public boolean avisa() { return Aviso.permiso(Principal.this); }
+    @JavascriptInterface public void permitirAvisos() { runOnUiThread(Principal.this::permitir); }
+    @JavascriptInterface public void probarAviso() { runOnUiThread(() -> { if (Aviso.permiso(Principal.this)) Aviso.ejemplo(getApplicationContext()); else permitir(); }); }
     @JavascriptInterface public String version() { return Version.estado(Principal.this); }
     @JavascriptInterface public void buscarVersion() { trabajar("buscando", () -> Version.buscar(getApplicationContext(), true)); }
     @JavascriptInterface public void aplicarVersion() {

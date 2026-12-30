@@ -26,13 +26,26 @@ public class ReglasTest {
     assertEquals("baja", Pronostico.seguridad(List.of(0,0,0), 4)); // falta un modelo
     assertEquals(1, Pronostico.central(List.of(0,0,1,1))); // empate: el más cauto
   }
-  @Test public void cielo() {
-    assertEquals(3, Pronostico.cielo(10, 17, 68)); assertEquals(0, Pronostico.cielo(80, 0, 0)); assertEquals(2, Pronostico.cielo(1, 0, 0)); assertEquals(-1, Pronostico.cielo(Double.NaN, 0, 0));
+  @Test public void puntajeDelAtardecer() {
+    double limpio = Tarde.puntos(0, 0, 0, 0, 0), ideal = Tarde.puntos(5, 40, 40, 0.05, 0), techo = Tarde.puntos(5, 80, 100, 0.05, 0), sinFranja = Tarde.puntos(5, 40, 40, 1, 0), bajas = Tarde.puntos(100, 0, 0, 0.9, 0);
+    assertEquals(3, Tarde.nivel(ideal)); assertEquals(1, Tarde.nivel(limpio)); assertTrue(techo > limpio && techo < ideal); assertEquals(0, Tarde.nivel(sinFranja)); assertEquals(0, Tarde.nivel(bajas)); assertTrue(Tarde.puntos(5, 40, 40, 0.05, 1) < 50); assertTrue(Double.isNaN(Tarde.puntos(Double.NaN, 0, 0, 0, 0)));
+    assertEquals("21:15", Noche.hora(Tarde.puesta("2026-12-30"))); assertTrue(Tarde.url(hora("2026-12-30T10:00")).matches(".*latitude=-27\\.\\d\\d,-27\\.\\d\\d&longitude=-110\\.\\d\\d,-111\\.\\d\\d&.*"));
+  }
+  @Test public void avisos() throws Exception {
+    JSONObject p = armado(false), aj = new JSONObject(), d = p.getJSONObject("dias").getJSONObject("2026-12-31"); long t = hora("2026-12-30T21:00");
+    d.getJSONObject("atardecer").put("nivel", 3).put("puntos", 84).put("seguridad", "alta"); List<Aviso.Cosa> l = Aviso.manana(p, aj, t);
+    assertEquals("olas", l.get(0).tipo); assertTrue(l.get(0).detalle, l.get(0).detalle.startsWith("de 18:00 a 20:00, 1,5 a 3")); assertTrue(Aviso.texto(l), Aviso.texto(l).contains("\nAtardecer espectacular: a las 21:15, 84 de 100."));
+    for (int h = 18; h <= 20; h++) d.getJSONObject("horas").getJSONObject("" + h).getJSONObject("vinapu").put("nivel", 0).put("piscina", 80).put("agua", 24).put("aire", 24).put("nubes", 20).put("lluvia", 0);
+    l = Aviso.manana(p, aj, t); assertEquals("Piscina en Vinapu", l.get(1).titulo); assertEquals("de 18:00 a 20:00, agua a 24° y aire a 24°", l.get(1).detalle);
+    JSONObject antes = new JSONObject(); assertTrue(Aviso.nuevo(l, antes, aj, t)); long hoy = Noche.mediodia("2026-12-30") / 86400000L; for (Aviso.Cosa c : l) antes.put(c.tipo, hoy - 1);
+    assertFalse(Aviso.nuevo(l, antes, aj, t)); assertTrue(Aviso.nuevo(l, antes, aj, hora("2027-01-01T21:00"))); assertFalse(Aviso.nuevo(new ArrayList<>(), antes, aj, t));
+    assertTrue(Aviso.manana(p, new JSONObject("{sitios:['hangaroa'],oculto:['sol','noche']}"), t).isEmpty()); assertTrue(Aviso.manana(p, aj, hora("2027-02-01T21:00")).isEmpty());
+    assertEquals(hora("2026-12-30T21:00"), Aviso.proxima(hora("2026-12-30T20:59"), 21)); assertEquals(hora("2026-12-31T21:00"), Aviso.proxima(t, 21));
   }
   static JSONObject armado(boolean faltan) throws Exception {
     List<JSONArray> mar = new ArrayList<>(); int i = 0;
     for (String m : Pronostico.MAR) mar.add(faltan && i++ < 2 ? null : new JSONArray(lee("mar_" + m + ".json")));
-    return Pronostico.armar(new JSONArray(lee("aire.json")), new JSONArray(lee("viento.json")), new JSONArray(lee("agua.json")), mar, 1798590000000L);
+    return Pronostico.armar(new JSONArray(lee("aire.json")), new JSONArray(lee("viento.json")), new JSONArray(lee("agua.json")), mar, faltan ? null : new JSONArray(lee("lejos.json")), 1798590000000L);
   }
   @Test public void conRespuestasReales() throws Exception {
     JSONObject o = armado(false); assertTrue(o.getJSONObject("dias").length() >= 6);

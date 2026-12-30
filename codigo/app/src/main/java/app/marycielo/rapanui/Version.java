@@ -32,7 +32,7 @@ import org.json.JSONObject;
 final class Version {
   static final String BASE = "https://raw.githubusercontent.com/atlassystem26/mar-y-atardecer/main/";
   /** Número del contenido que viene dentro de este APK. */
-  static final int INCLUIDO = 10;
+  static final int INCLUIDO = 11;
   static final String INSTALAR = "app.marycielo.rapanui.INSTALAR";
   private static volatile String fase = "";
 

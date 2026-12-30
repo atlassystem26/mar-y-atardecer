@@ -5,7 +5,7 @@ if (fp.exists()) fp.withInputStream { firma.load(it) }
 android {
   namespace 'app.marycielo.rapanui'
   compileSdk 35
-  defaultConfig { applicationId 'app.marycielo.rapanui'; minSdk 26; targetSdk 35; versionCode 10; versionName '0.10' }
+  defaultConfig { applicationId 'app.marycielo.rapanui'; minSdk 26; targetSdk 35; versionCode 11; versionName '0.11' }
   signingConfigs { propia { if (fp.exists()) { storeFile file(firma.archivo); storePassword firma.clave; keyAlias 'app'; keyPassword firma.clave } } }
   buildTypes { release { signingConfig signingConfigs.propia; minifyEnabled false } }
   testOptions { unitTests { includeAndroidResources = true } }

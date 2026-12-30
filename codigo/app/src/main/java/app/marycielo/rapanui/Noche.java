@@ -29,7 +29,7 @@ final class Noche {
   static String hora(long t) { return Datos.formato("H:mm", t); }
   static String rumbo(double a) { return new String[] {"norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste"}[(int) Math.round(a / 45) % 8]; }
   static String donde(double[] h) { return h[0] > 65 ? "casi sobre tu cabeza" : (h[0] < 25 ? "bajo, " : "") + "hacia el " + rumbo(h[1]); }
-  private static long cruce(Cuerpo c, long a, long z, double alto, boolean sube) {
+  static long cruce(Cuerpo c, long a, long z, double alto, boolean sube) {
     for (long t = a; t < z; t += PASO * 60000L) {
       double x = c.ver(t)[0] - alto, y = c.ver(t + PASO * 60000L)[0] - alto;
       if (sube ? x < 0 && y >= 0 : x >= 0 && y < 0) return t + (long) (PASO * 60000L * (x / (x - y)));

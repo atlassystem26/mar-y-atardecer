@@ -11,16 +11,16 @@ import android.widget.RemoteViews;
 import org.json.JSONException;
 
 public class Widget extends AppWidgetProvider {
-  static final String NOCHE = "app.marycielo.rapanui.NOCHE", MAR = "app.marycielo.rapanui.MAR";
-  /** El botón cambia entre mar y estrellas; pasado un rato, vuelve solo a lo que toca por la hora. */
+  static final String NOCHE = "app.marycielo.rapanui.NOCHE", MAR = "app.marycielo.rapanui.MAR", TARDE = "app.marycielo.rapanui.TARDE";
+  /** El botón pasa del mar al atardecer y a las estrellas; pasado un rato, vuelve solo a lo que toca por la hora. */
   static final String CAMBIAR = "app.marycielo.rapanui.CAMBIAR", VOLVER = "app.marycielo.rapanui.VOLVER";
   static final String REFRESCAR = "app.marycielo.rapanui.REFRESCAR";
 
-  @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { pintar(c, false); Refresco.pedir(c); }
+  @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { pintar(c, false); Aviso.programar(c); Refresco.pedir(c); }
   @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { pintar(c, false); }
   @Override public void onReceive(Context c, Intent i) {
     if (CAMBIAR.equals(i.getAction())) {
-      long t = System.currentTimeMillis(); Datos.elegir(c, i.getBooleanExtra("noche", false) ? "noche" : "mar", t); pintar(c, false);
+      long t = System.currentTimeMillis(); Datos.elegir(c, i.getStringExtra("vista") == null ? "mar" : i.getStringExtra("vista"), t); pintar(c, false);
       c.getSystemService(android.app.AlarmManager.class).set(android.app.AlarmManager.RTC, t + Datos.RATO + 1000, PendingIntent.getBroadcast(c, 0, new Intent(c, Widget.class).setAction(VOLVER), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
     } else if (VOLVER.equals(i.getAction())) pintar(c, false);
     else if (REFRESCAR.equals(i.getAction())) { pintar(c, true); Refresco.pedir(c); } else super.onReceive(c, i);
@@ -45,10 +45,10 @@ public class Widget extends AppWidgetProvider {
     LienzoAndroid l = new LienzoAndroid(c, w, h, e, a); d.pintar(l, w, h, a);
     RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget); v.setImageViewBitmap(R.id.dibujo, l.foto); v.setContentDescription(R.id.dibujo, d.leido);
     int f = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-    v.setOnClickPendingIntent(R.id.dibujo, PendingIntent.getActivity(c, 0, new Intent(c, Principal.class).setAction(d.deNoche ? NOCHE : MAR), f));
+    v.setOnClickPendingIntent(R.id.dibujo, PendingIntent.getActivity(c, 0, new Intent(c, Principal.class).setAction(d.deNoche ? NOCHE : d.deTarde ? TARDE : MAR), f));
     v.setOnClickPendingIntent(R.id.refrescar, PendingIntent.getBroadcast(c, 0, new Intent(c, Widget.class).setAction(REFRESCAR), f));
-    v.setViewVisibility(R.id.cambiar, d.cambia ? android.view.View.VISIBLE : android.view.View.GONE); v.setContentDescription(R.id.cambiar, c.getString(d.deNoche ? R.string.ver_mar : R.string.ver_noche));
-    v.setOnClickPendingIntent(R.id.cambiar, PendingIntent.getBroadcast(c, 0, new Intent(c, Widget.class).setAction(CAMBIAR).putExtra("noche", !d.deNoche), f));
+    v.setViewVisibility(R.id.cambiar, d.cambia ? android.view.View.VISIBLE : android.view.View.GONE); v.setContentDescription(R.id.cambiar, c.getString(d.sigue.equals("tarde") ? R.string.ver_tarde : d.sigue.equals("noche") ? R.string.ver_noche : R.string.ver_mar));
+    v.setOnClickPendingIntent(R.id.cambiar, PendingIntent.getBroadcast(c, 0, new Intent(c, Widget.class).setAction(CAMBIAR).putExtra("vista", d.sigue), f));
     return v;
   }
 }
