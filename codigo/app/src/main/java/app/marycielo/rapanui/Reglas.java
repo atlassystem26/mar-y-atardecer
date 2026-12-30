@@ -15,11 +15,12 @@ final class Reglas {
     }
   }
   static final class Tren { final double h, dir, t; Tren(double h, double dir, double t) { this.h = h; this.dir = dir; this.t = t; } }
-  static final class Resultado { int nivel; double ola; boolean turbia, aleja; int olas; }
+  static final class Resultado { int nivel; double ola, pct; boolean turbia, aleja; int olas; }
 
   static volatile Sitio[] SITIOS = deFabrica();
-  /** Cortes de la ola en metros: piscina, movido (u olas buenas), olas enormes. */
-  static volatile double[] CORTES = {0.6, 1.2, 2};
+  /** Bajo qué porcentaje del año es piscina y bajo cuál movido, por sitio (mismo orden que SITIOS). La última fila son las olas de Anakena: chicas, buenas, enormes. */
+  static volatile double[][] CORTES = cortesDeFabrica();
+  static double[][] cortesDeFabrica() { return new double[][] {{25, 65}, {25, 65}, {10, 25}, {25, 65}, {25, 60, 85}}; }
   static Sitio[] deFabrica() { return new Sitio[] {
     new Sitio("vinapu", "Vinapu", -27.20, -109.40, 165, 238, 50, 0.35, false),
     new Sitio("vaihu", "Vaihu", -27.20, -109.37, 170, 240, 35, 0.5, false),
@@ -28,12 +29,12 @@ final class Reglas {
   }; }
   /** Ajustes que llegan con una versión nueva. Con null vuelve a los de fábrica; si algo no calza, no cambia nada. */
   static void aplicar(JSONObject a) throws JSONException {
-    Sitio[] s = deFabrica(); double[] c = {0.6, 1.2, 2};
+    Sitio[] s = deFabrica(); double[][] c = cortesDeFabrica();
     if (a != null) {
-      JSONArray k = a.optJSONArray("cortes");
-      if (k != null) {
-        for (int i = 0; i < 3; i++) c[i] = k.getDouble(i);
-        if (!(c[0] >= 0.1 && c[1] > c[0] && c[2] > c[1] && c[2] <= 6)) throw new JSONException("cortes fuera de rango");
+      JSONObject k = a.optJSONObject("cortes");
+      if (k != null) for (int i = 0; i < c.length; i++) {
+        JSONArray x = k.optJSONArray(i < s.length ? s[i].id : "olas"); if (x == null) continue;
+        double antes = 0; for (int j = 0; j < c[i].length; j++) { c[i][j] = x.getDouble(j); if (!(c[i][j] > antes && c[i][j] < 100)) throw new JSONException("cortes fuera de rango"); antes = c[i][j]; }
       }
       JSONObject o = a.optJSONObject("sitios");
       if (o != null) for (int i = 0; i < s.length; i++) {
@@ -61,7 +62,7 @@ final class Reglas {
   static double rompiente(double h, double t) { return 0.39 * Math.pow(9.81, 0.2) * Math.pow(t * h * h, 0.4); }
 
   /** viento en km/h; NaN si no hay dato. nivel: 0 piscina, 1 movido, 2 mejor no ir. */
-  static Resultado evaluar(Sitio s, List<Tren> trenes, double kmh, double vdir) {
+  static Resultado evaluar(Sitio s, List<Tren> trenes, double kmh, double vdir, String modelo) {
     Resultado r = new Resultado();
     boolean hayViento = !Double.isNaN(kmh);
     double e = 0;
@@ -72,9 +73,11 @@ final class Reglas {
       if (x.h >= 0.5 && x.t >= 8 && dif(x.dir, 0) <= 45) r.turbia = true;
     }
     r.ola = Math.sqrt(e);
-    double[] k = CORTES;
-    r.nivel = r.ola < k[0] ? 0 : r.ola < k[1] ? 1 : 2;
-    r.olas = r.ola < k[0] ? 0 : r.ola < k[1] ? 1 : r.ola < k[2] ? 2 : 3;
+    double[][] todos = CORTES; double[] k = todos[3], o = todos[4]; Sitio[] ss = SITIOS;
+    for (int i = 0; i < ss.length; i++) if (ss[i].id.equals(s.id)) k = todos[i];
+    r.pct = Clima.percentil(modelo, s.id, r.ola);
+    r.nivel = r.ola < 0.6 || r.pct < k[0] ? 0 : r.pct < k[1] ? 1 : 2;
+    r.olas = r.pct < o[0] ? 0 : r.pct < o[1] ? 1 : r.pct < o[2] ? 2 : 3;
     if (r.turbia) r.nivel = s.id.equals("hangaroa") ? 2 : Math.max(r.nivel, 1);
     if (hayViento) {
       double c = kmh * Math.max(0, Math.cos(Math.toRadians(dif(vdir, s.mira))));

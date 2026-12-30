@@ -10,8 +10,8 @@ public class ReglasTest {
       JSONObject c = a.getJSONObject(i); List<Reglas.Tren> t = new ArrayList<>();
       JSONArray tr = c.getJSONArray("tr"); for (int k = 0; k < tr.length(); k++) { JSONObject x = tr.getJSONObject(k); t.add(new Reglas.Tren(x.getDouble("h"), x.getDouble("dir"), x.getDouble("t"))); }
       JSONObject w = c.optJSONObject("w");
-      Reglas.Resultado r = Reglas.evaluar(Reglas.sitio(c.getString("s")), t, w == null ? Double.NaN : w.getDouble("kmh"), w == null ? 0 : w.getDouble("dir"));
-      assertEquals("caso " + i, c.getInt("n"), r.nivel); assertEquals(c.getDouble("ola"), r.ola, 1e-9);
+      Reglas.Resultado r = Reglas.evaluar(Reglas.sitio(c.getString("s")), t, w == null ? Double.NaN : w.getDouble("kmh"), w == null ? 0 : w.getDouble("dir"), c.getString("m"));
+      assertEquals("caso " + i, c.getInt("n"), r.nivel); assertEquals(c.getDouble("ola"), r.ola, 1e-9); assertEquals(c.getDouble("p"), r.pct, 1e-6);
       assertEquals("turbia " + i, c.getBoolean("tu"), r.turbia); assertEquals("aleja " + i, c.getBoolean("al"), r.aleja);
     }
   }
@@ -32,6 +32,7 @@ public class ReglasTest {
   @Test public void conRespuestasReales() throws Exception {
     JSONObject o = armado(false); assertTrue(o.getJSONObject("dias").length() >= 6);
     JSONObject jue = o.getJSONObject("dias").getJSONObject("2026-12-31"), h = jue.getJSONObject("horas").getJSONObject("18");
+    assertTrue(o.has("nocheAyer")); assertFalse(o.getJSONObject("dias").has("2026-12-28"));
     for (Reglas.Sitio s : Reglas.SITIOS) assertTrue(h.has(s.id));
     assertEquals(4, h.getJSONObject("anakena").getJSONArray("votos").length()); assertTrue(jue.has("atardecer")); assertTrue(o.getJSONObject("marea").getJSONArray("nivel").length() >= 144);
     Files.write(Paths.get("/tmp/pronostico.json"), o.toString().getBytes(StandardCharsets.UTF_8));
@@ -46,14 +47,15 @@ public class ReglasTest {
     assertEquals("2027-01-04 16 Mañana", mom("2027-01-03T21:00", "{salida:16}"));
     assertEquals("2026-12-31 09 Hoy", mom("2026-12-31T09:00", "{libres:[4]}"));
   }
+  static Reglas.Resultado vin(List<Reglas.Tren> t) { return Reglas.evaluar(Reglas.sitio("vinapu"), t, Double.NaN, 0, "ecmwf_wam"); }
   @Test public void reglasQueLleganConUnaVersion() throws Exception {
-    List<Reglas.Tren> t = List.of(new Reglas.Tren(1, 165, 10)); double ola = Reglas.evaluar(Reglas.sitio("vinapu"), t, Double.NaN, 0).ola;
+    List<Reglas.Tren> t = List.of(new Reglas.Tren(3, 165, 12)); double ola = vin(t).ola; assertEquals(2, vin(t).nivel);
     try {
-      Reglas.aplicar(new JSONObject("{cortes:[2,3,4]}")); assertEquals(0, Reglas.evaluar(Reglas.sitio("vinapu"), t, Double.NaN, 0).nivel);
-      for (String malo : new String[] {"{cortes:[2,1,4]}", "{sitios:{vinapu:{sombraFactor:3}}}"}) try { Reglas.aplicar(new JSONObject(malo)); fail(malo); } catch (JSONException e) { assertEquals(2, Reglas.CORTES[0], 0); }
-      Reglas.aplicar(new JSONObject("{sitios:{vinapu:{mira:0}}}")); assertTrue(Reglas.evaluar(Reglas.sitio("vinapu"), t, Double.NaN, 0).ola < ola); assertEquals("hangaroa", Reglas.SITIOS[2].id);
+      Reglas.aplicar(new JSONObject("{cortes:{vinapu:[98,99.9]}}")); assertTrue(vin(t).nivel < 2);
+      for (String malo : new String[] {"{cortes:{vinapu:[60,20]}}", "{cortes:{olas:[10,20,120]}}", "{sitios:{vinapu:{sombraFactor:3}}}"}) try { Reglas.aplicar(new JSONObject(malo)); fail(malo); } catch (JSONException e) { assertEquals(98, Reglas.CORTES[0][0], 0); }
+      Reglas.aplicar(new JSONObject("{sitios:{vinapu:{mira:0}}}")); assertTrue(vin(t).ola < ola); assertEquals("hangaroa", Reglas.SITIOS[2].id);
     } finally { Reglas.aplicar(null); }
-    assertEquals(ola, Reglas.evaluar(Reglas.sitio("vinapu"), t, Double.NaN, 0).ola, 0);
+    assertEquals(ola, vin(t).ola, 0);
   }
   @Test public void versionesFirmadas() throws Exception {
     java.security.KeyPairGenerator g = java.security.KeyPairGenerator.getInstance("RSA"); g.initialize(2048); java.security.KeyPair k = g.generateKeyPair(), otra = g.generateKeyPair();
@@ -67,6 +69,26 @@ public class ReglasTest {
     try { Version.abrir(s.toString().getBytes(StandardCharsets.UTF_8), otra.getPublic()); fail(); } catch (java.security.GeneralSecurityException e) { }
     s.put("datos", d.replace("0.3", "9.9")); try { Version.abrir(s.toString().getBytes(StandardCharsets.UTF_8), k.getPublic()); fail(); } catch (java.security.GeneralSecurityException e) { }
     try { Version.ruta(new JSONObject("{archivo:'../otro/x.apk'}")); fail(); } catch (JSONException e) { }
+  }
+  @Test public void nocheQueToca() throws Exception {
+    JSONObject o = armado(false); assertSame(o.getJSONObject("nocheAyer"), Noche.actual(o, hora("2026-12-29T03:00"))); assertSame(o.getJSONObject("dias").getJSONObject("2026-12-29").getJSONObject("noche"), Noche.actual(o, hora("2026-12-29T20:40")));
+    assertSame(o.getJSONObject("dias").getJSONObject("2026-12-29").getJSONObject("noche"), Noche.actual(o, hora("2026-12-30T02:00")));
+  }
+  @Test public void astrosComoEfemerides() throws Exception {
+    JSONArray a = new JSONArray(lee("astro.json")); double[] peor = new double[8]; String[] n = {"Mercurio", "Venus", "Marte", "Júpiter", "Saturno", "Luna", "Sol"};
+    for (int i = 0; i < a.length(); i++) {
+      JSONObject o = a.getJSONObject(i); long t = o.getLong("t");
+      for (int k = 0; k < 7; k++) { double[] v = k < 5 ? Astro.verPlaneta(k, t) : k == 5 ? Astro.verLuna(t) : Astro.verSol(t); JSONArray r = o.getJSONArray(n[k]); peor[k] = Math.max(peor[k], Astro.separacion(v, new double[] {r.getDouble(0), r.getDouble(1)})); }
+      peor[7] = Math.max(peor[7], Math.abs(Astro.iluminada(t) - o.getDouble("ilum")));
+    }
+    System.out.println("PEOR " + Arrays.toString(peor)); for (int k = 0; k < 7; k++) assertTrue(n[k] + peor[k], peor[k] < 0.5); assertTrue(peor[7] < 0.02);
+  }
+  @Test public void nocheReal() throws Exception {
+    JSONObject d = armado(false).getJSONObject("dias"), n = d.getJSONObject("2026-12-31").getJSONObject("noche"), l = n.getJSONObject("luna");
+    System.out.println("NOCHE " + n);
+    assertEquals("2:41", l.getString("sale").replace("2:42", "2:41")); assertTrue(n.getInt("nota") >= 0); assertTrue(n.getJSONArray("horas").length() >= 9);
+    long m = Noche.mediodia("2027-02-05"); assertTrue(Noche.eventos("2027-02-05", m + 11 * 3600000L, m + 16 * 3600000L, 0, 0).getJSONObject(0).getString("t").contains("eclipse"));
+    assertEquals("Cuarto creciente", Astro.fase(92)); assertEquals("Luna nueva", Astro.fase(355)); assertEquals("Luna gibosa menguante", Astro.fase(220));
   }
   @Test(expected = JSONException.class) public void conPocosModelosNoInventa() throws Exception { armado(true); }
 }

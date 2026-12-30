@@ -8,7 +8,17 @@ export const SITIOS = {
     sombra: { centro: 240, ancho: 35, factor: 0.5 } }, // Rano Kau frena el oleaje del suroeste (buzos de la caleta); factor SUPUESTO
   hangaroa:{ nombre: 'Caleta de Hanga Roa', lat: -27.15, lon: -109.44, mira: 280, afuera: true }, // costa oeste; se nada por fuera del motu Hava, mar abierto
 };
-export const UMBRAL = { piscina: 0.6, movido: 1.2, vientoMovido: 20, vientoNoIr: 35, vientoFuerte: 45 }; // SUPUESTO
+import { CLIMA } from './clima.mjs';
+// Cada sitio se compara con su propio año: % del año con menos ola que ahora. Así se corrige que un modelo calcule siempre más alto.
+// SUPUESTO, elegido para que haya algún sitio posible ~85% de los días (lo habitual según quien conoce los sitios).
+// La caleta es más exigente: el 29-dic-2026 la salida era imposible con percentiles 8 a 54 (mediana 29).
+export const CORTES = { vinapu: [25, 65], vaihu: [25, 65], hangaroa: [10, 25], anakena: [25, 65] }, OLAS = [25, 60, 85];
+export function percentil(modelo, sitio, ola) {
+  const q = CLIMA[modelo][sitio]; if (ola <= q[0]) return 0; if (ola >= q[20]) return 100;
+  let i = 0; while (ola >= q[i + 1]) i++;
+  return 5 * (i + (ola - q[i]) / (q[i + 1] - q[i]));
+}
+export const UMBRAL = { chica: 0.6, vientoMovido: 20, vientoNoIr: 35, vientoFuerte: 45 }; // SUPUESTO
 const difAng = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 
 // Fracción de la altura que llega: total hasta 60° del frente, cae hasta 0.15 a 130° (la ola rodea la isla).
@@ -44,11 +54,12 @@ export function olaEnSitio(trenes, s, viento) {
   return Math.sqrt(e);
 }
 // viento: {kmh, dir} o null si no hay dato (se informa, no se inventa).
-export function evaluar(sitio, trenes, viento) {
+export function evaluar(sitio, trenes, viento, modelo = 'meteofrance_wave') {
   const s = SITIOS[sitio];
   if (!trenes.some(x => x.h != null)) return { estado: 'sin-datos', ola: null, vientoDisponible: !!viento };
   const ola = olaEnSitio(trenes, s, viento), norte = oleajeNorte(trenes);
-  let nivel = ola < UMBRAL.piscina ? 0 : ola < UMBRAL.movido ? 1 : 2;
+  const pct = percentil(modelo, sitio, ola), [a, b] = CORTES[sitio], base = ola < UMBRAL.chica || pct < a ? 0 : pct < b ? 1 : 2;
+  let nivel = base;
   let aleja = false;
   if (norte) nivel = sitio === 'hangaroa' ? 2 : Math.max(nivel, 1);
   if (viento) {
@@ -58,17 +69,17 @@ export function evaluar(sitio, trenes, viento) {
     // Nadando afuera, el viento desde tierra aplana el agua pero aleja de la costa. Límite SUPUESTO.
     if (s.afuera && viento.kmh * -Math.cos(difAng(viento.dir, s.mira) * Math.PI / 180) >= UMBRAL.vientoMovido) { aleja = true; nivel = Math.max(nivel, 1); }
   }
-  return { estado: ['piscina', 'movido', 'no-ir'][nivel], ola, turbia: norte, vientoAleja: aleja,
+  return { estado: ['piscina', 'movido', 'no-ir'][nivel], ola, pct, turbia: norte, vientoAleja: aleja,
     // Caleta: sale nadando desde la orilla junto al motu Hava; si la ola rompe ahí, no hay salida aunque afuera esté bien.
     // Observado: imposible con ola calculada de 1.8 m (29-dic-2026). Límites SUPUESTO.
-    salida: s.afuera ? (ola < UMBRAL.piscina ? 'tranquila' : ola < UMBRAL.movido ? 'con cuidado' : 'imposible') : undefined, energia: energiaEnSitio(trenes, s), vientoDisponible: !!viento,
+    salida: s.afuera ? ['tranquila', 'con cuidado', 'imposible'][base] : undefined, energia: energiaEnSitio(trenes, s), vientoDisponible: !!viento,
     // En Anakena, mientras más grandes las olas, mejor: es aparte del estado para snorkel.
-    olas: sitio === 'anakena' ? nivelOlas(ola) : undefined };
+    olas: sitio === 'anakena' ? nivelOlas(pct) : undefined };
 }
 // kJ por metro de cresta y longitud de onda (rho*g*H^2/8 * 1.56*T^2). Reproduce los valores que publica Surf-Forecast.
 export const energia = (h, t) => 1.96 * h * h * t * t;
 export const energiaEnSitio = (trenes, s) => trenes.reduce((a, { h, dir, t }) =>
   h > 0 && t > 0 && dir != null ? a + energia(h * llega(dir, s), t) : a, 0);
-export const nivelOlas = ola => ola < 0.6 ? 'sin-olas' : ola < 1.2 ? 'chicas' : ola < 2 ? 'buenas' : 'enormes'; // SUPUESTO
+export const nivelOlas = pct => pct < OLAS[0] ? 'sin-olas' : pct < OLAS[1] ? 'chicas' : pct < OLAS[2] ? 'buenas' : 'enormes'; // SUPUESTO
 // Sensación del agua para nadar sin traje. Cortes para friolentos: 1 °C más que la primera versión.
 export const sensacionAgua = c => c == null ? 'sin-datos' : c >= 25 ? 'calentita' : c >= 23 ? 'agradable' : c >= 21 ? 'fresca' : 'fría';
