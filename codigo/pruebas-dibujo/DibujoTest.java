@@ -21,6 +21,11 @@ public class DibujoTest {
       Awt g = new Awt(s[0], s[1], a); d.pintar(g, s[0], s[1], a); for (float[] x : g.textos) assertTrue(a + " " + s[0] + " se sale", x[0] >= 0 && x[1] <= s[0]);
       javax.imageio.ImageIO.write(g.im, "png", new File("/tmp/wg-" + a + "-" + (int) s[0] + "x" + (int) s[1] + ".png"));
     }
+    for (Aspecto a : Aspecto.values()) for (float[] s : t) {
+      Dibujo d = Dibujo.leer(p.toString(), "", false, new JSONObject(), ReglasTest.hora("2026-12-29T21:50")); assertTrue(d.deNoche); assertEquals(4, d.datitos.size()); Awt g = new Awt(s[0], s[1], a); d.pintar(g, s[0], s[1], a);
+      for (float[] x : g.textos) assertTrue(a + " noche " + s[0] + " se sale", x[0] >= 0 && x[1] <= s[0]); javax.imageio.ImageIO.write(g.im, "png", new File("/tmp/wn-" + a + "-" + (int) s[0] + "x" + (int) s[1] + ".png"));
+    }
+    assertFalse(Dibujo.leer(p.toString(), "", false, new JSONObject("{oculto:['noche']}"), ReglasTest.hora("2026-12-29T21:50")).deNoche);
     Dibujo v = Dibujo.leer("", "", false, new JSONObject(), 0); Awt g = new Awt(360, 200, Aspecto.original); v.pintar(g, 360, 200, Aspecto.original); assertTrue(v.cuando.startsWith("Toca"));
     assertEquals("Pronóstico vencido", Dibujo.leer(p.toString(), "", false, new JSONObject(), 1).titulo);
     assertEquals(1, Dibujo.leer(p.toString(), "", false, new JSONObject("{sitios:['vaihu']}"), ReglasTest.hora("2026-12-31T09:00")).sitios.size());

@@ -11,6 +11,7 @@ import android.widget.RemoteViews;
 import org.json.JSONException;
 
 public class Widget extends AppWidgetProvider {
+  static final String NOCHE = "app.marycielo.rapanui.NOCHE", MAR = "app.marycielo.rapanui.MAR";
   static final String REFRESCAR = "app.marycielo.rapanui.REFRESCAR";
 
   @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { pintar(c, false); Refresco.pedir(c); }
@@ -38,7 +39,7 @@ public class Widget extends AppWidgetProvider {
     LienzoAndroid l = new LienzoAndroid(c, w, h, e, a); d.pintar(l, w, h, a);
     RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget); v.setImageViewBitmap(R.id.dibujo, l.foto); v.setContentDescription(R.id.dibujo, d.leido);
     int f = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-    v.setOnClickPendingIntent(R.id.dibujo, PendingIntent.getActivity(c, 0, new Intent(c, Principal.class), f));
+    v.setOnClickPendingIntent(R.id.dibujo, PendingIntent.getActivity(c, 0, new Intent(c, Principal.class).setAction(d.deNoche ? NOCHE : MAR), f));
     v.setOnClickPendingIntent(R.id.refrescar, PendingIntent.getBroadcast(c, 0, new Intent(c, Widget.class).setAction(REFRESCAR), f));
     return v;
   }

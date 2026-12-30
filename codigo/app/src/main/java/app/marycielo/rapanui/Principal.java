@@ -24,7 +24,7 @@ public class Principal extends Activity {
   private static final String CASA = "https://app.invalid/";
   private WebView w;
   private volatile boolean ocupado, abrio;
-  private volatile String html;
+  private volatile String html, pestana = "";
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -79,6 +79,7 @@ public class Principal extends Activity {
   /** Respuesta del instalador del teléfono. */
   @SuppressWarnings("deprecation")
   private void recibir(Intent i) {
+    if (i != null && Widget.NOCHE.equals(i.getAction())) { pestana = "noche"; setIntent(new Intent()); avisa(); return; }
     if (i == null || !Version.INSTALAR.equals(i.getAction()) || !i.hasExtra(PackageInstaller.EXTRA_STATUS)) return;
     int e = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE); setIntent(new Intent());
     if (e == PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -91,7 +92,7 @@ public class Principal extends Activity {
   /** Al abrir solo pide datos si tienen más de 30 minutos; el botón siempre pide. */
   private void refrescar(boolean siempre) {
     if (ocupado) return;
-    if (!siempre) try { if (System.currentTimeMillis() - new JSONObject(Datos.pronostico(this)).getLong("generado") < 30 * 60000L) { avisa(); return; } } catch (JSONException e) { /* aún no hay datos */ }
+    if (!siempre) try { JSONObject p = new JSONObject(Datos.pronostico(this)); if (p.optInt("v") == Pronostico.V && System.currentTimeMillis() - p.getLong("generado") < 30 * 60000L) { avisa(); return; } } catch (JSONException e) { /* aún no hay datos */ }
     ocupado = true; avisa();
     new Thread(() -> { Datos.actualizar(getApplicationContext()); ocupado = false; Widget.pintar(getApplicationContext(), false); avisa(); }).start();
   }
@@ -99,6 +100,8 @@ public class Principal extends Activity {
 
   final class Puente {
     @JavascriptInterface public String pronostico() { return Datos.pronostico(Principal.this); }
+    /** Pestaña con que se abre; se usa una sola vez. */
+    @JavascriptInterface public String pestana() { String s = pestana; pestana = ""; return s; }
     @JavascriptInterface public String error() { return Datos.error(Principal.this); }
     @JavascriptInterface public String notas() { return Datos.notas(Principal.this); }
     @JavascriptInterface public boolean ocupado() { return ocupado; }

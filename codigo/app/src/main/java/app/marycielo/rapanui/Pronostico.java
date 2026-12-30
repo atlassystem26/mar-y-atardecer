@@ -12,6 +12,8 @@ final class Pronostico {
   static final String[] MAR = {"meteofrance_wave", "ncep_gfswave025", "ecmwf_wam", "dwd_gwam"};
   static final String[] AIRE = {"ecmwf_ifs025", "gfs_seamless", "icon_seamless"};
   static final String[] TREN = {"wind_wave", "swell_wave", "secondary_swell_wave", "tertiary_swell_wave"};
+  /** Sube cuando cambia lo que se guarda: así la app nueva no se queda con datos viejos. */
+  static final int V = 4;
   static final int DESDE = 8, HASTA = 20;
 
   static String base() {
@@ -130,7 +132,7 @@ final class Pronostico {
       if (n != null && dia != null) dia.put("noche", n); else if (n != null && i == 0) ayer = n;
     }
     if (dias.length() == 0) throw new JSONException("sin datos");
-    JSONObject out = new JSONObject(); out.put("v", 3);
+    JSONObject out = new JSONObject(); out.put("v", V);
     // Marea: nivel del mar hora por hora frente a Hanga Roa; la pantalla busca la alta y la baja.
     JSONObject hm = agua.getJSONObject(2).getJSONObject("hourly"); JSONArray nivel = hm.optJSONArray("sea_level_height_msl");
     if (nivel != null) { JSONObject m = new JSONObject(); m.put("desde", hm.getJSONArray("time").getString(0)); m.put("nivel", nivel); out.put("marea", m); } out.put("generado", ahora); out.put("modelos", hay); out.put("dias", dias); if (ayer != null) out.put("nocheAyer", ayer);
