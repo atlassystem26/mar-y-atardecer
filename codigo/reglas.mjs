@@ -9,7 +9,7 @@ export const SITIOS = {
     sombra: { centro: 240, ancho: 35, factor: 0.5 } }, // Rano Kau frena el oleaje del suroeste (buzos de la caleta); factor SUPUESTO
   hangaroa:{ nombre: 'Caleta de Hanga Roa', lat: -27.15, lon: -109.44, mira: 280, afuera: true }, // costa oeste; se nada por fuera del motu Hava, mar abierto
   // Frente al último moai al norte de Tahai. Los modelos no lo distinguen de la caleta: mismo punto de mar, otra orientación (SUPUESTO).
-  hangakioe:{ nombre: "Hanga Kio'e", lat: -27.15, lon: -109.44, mira: 290, afuera: true },
+  hangakioe:{ nombre: "Último moai", lat: -27.15, lon: -109.44, mira: 290, afuera: true },
 };
 import { CLIMA } from './clima.mjs';
 // Cada sitio se compara con su propio año: % del año con menos ola que ahora. Así se corrige que un modelo calcule siempre más alto.

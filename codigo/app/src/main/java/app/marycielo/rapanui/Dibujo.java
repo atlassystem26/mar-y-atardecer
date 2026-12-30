@@ -8,7 +8,7 @@ import org.json.JSONObject;
 
 /** El widget: qué dice y cómo se dibuja. No depende de Android, así se puede probar y mirar sin teléfono. */
 final class Dibujo {
-  static final String[] IDS = {"vinapu", "hangatee", "hangaroa", "hangakioe", "anakena"}, NOMBRE = {"Vinapu", "Hanga Te'e", "Caleta", "Hanga Kio'e", "Anakena"};
+  static final String[] IDS = {"vinapu", "hangatee", "hangaroa", "hangakioe", "anakena"}, NOMBRE = {"Vinapu", "Hanga Te'e", "Caleta", "Último moai", "Anakena"};
   static final String[] ESTADO = {"Piscina", "Bueno", "Movido", "No ir"}, OLAS = {"Sin olas", "Chicas", "Buenas", "Enormes"}, CIELO = {"Tapado", "Puede ser", "Despejado", "Promete"}, NOTA = {"Mala", "Regular", "Buena", "Excelente"};
   /** tono: 0 verde, 1 verde claro, 2 ámbar, 3 rojo, 4 olas, 5 dudoso. dibujo: tamaño de la ola del ícono. */
   static final class Sitio { String nombre, estado; int tono, dibujo; }
@@ -41,6 +41,7 @@ final class Dibujo {
     }
     boolean grandes = an != null && an.getInt("olas") >= 2 && !an.getString("olasSeguridad").equals("baja");
     d.titulo = mejor != null && mn <= 1 && seg ? (mn == 0 ? "Piscina en " : "Buen snorkel en ") + mejor : grandes ? "Olas " + OLAS[an.getInt("olas")].toLowerCase() + " en Anakena" : mejor != null && mn <= 1 ? mejor + ", con dudas" : mejor != null && mn == 2 ? "Lo más tranquilo: " + mejor : mejor != null ? "No es día de snorkel" : "Anakena: " + (an == null ? "" : OLAS[an.getInt("olas")].toLowerCase());
+    d.titulo = d.titulo.replace("en Último", "en el último");
 
     int prob = d.titulo.startsWith("Olas") || d.titulo.startsWith("Anakena:") ? an == null ? -1 : an.optInt("grandes", -1) : mb;
     if (prob >= 0 && !d.titulo.startsWith("Lo más") && !d.titulo.startsWith("No es") && !d.titulo.startsWith("Anakena:")) d.cuando += ", " + prob + "% probable";

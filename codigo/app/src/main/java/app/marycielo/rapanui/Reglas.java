@@ -34,7 +34,7 @@ final class Reglas {
     new Sitio("hangaroa", "Caleta de Hanga Roa", -27.15, -109.44, 280, 0, 0, 1, true),
     new Sitio("anakena", "Anakena", -27.07, -109.32, 0, 0, 0, 1, false),
     // Frente al último moai al norte de Tahai: los modelos no lo distinguen de la caleta, así que usa el mismo punto de mar. Va al final para no mover a los demás.
-    new Sitio("hangakioe", "Hanga Kio'e", -27.15, -109.44, 290, 0, 0, 1, true),
+    new Sitio("hangakioe", "Último moai", -27.15, -109.44, 290, 0, 0, 1, true),
   }; }
   /** Ajustes que llegan con una versión nueva. Con null vuelve a los de fábrica; si algo no calza, no cambia nada. */
   static void aplicar(JSONObject a) throws JSONException {

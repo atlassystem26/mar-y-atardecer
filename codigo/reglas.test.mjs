@@ -46,7 +46,7 @@ test('percentil: extremos, medio y sesgo entre modelos', () => {
   assert.equal(percentil('meteofrance_wave', 'hangatee', 0), 0); assert.equal(percentil('meteofrance_wave', 'hangatee', 99), 100);
   assert.equal(percentil('meteofrance_wave', 'hangatee', 2.25), 50);
   assert.ok(percentil('meteofrance_wave', 'anakena', 1.2) > percentil('ncep_gfswave025', 'anakena', 1.2) + 30); });
-test("Hanga Kio'e: mismo mar que la caleta, igual de exigente y mala con oleaje del norte", () => {
+test("Último moai: mismo mar que la caleta, igual de exigente y mala con oleaje del norte", () => {
   assert.equal(evaluar('hangakioe', [{ h: 0.6, dir: 340, t: 14 }], null).estado, 'no-ir');
   assert.equal(evaluar('hangakioe', [{ h: 0.3, dir: 280, t: 8 }], { kmh: 28, dir: 110 }).vientoAleja, true); });
 const olas = ps => ps.map(pct => ({ ola: 2, pct, turbia: false })), calma = [{ kmh: 5, dir: 0 }];
