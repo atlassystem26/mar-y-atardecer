@@ -20,12 +20,14 @@ final class Reglas {
   static volatile Sitio[] SITIOS = deFabrica();
   /** Bajo qué porcentaje del año es piscina y bajo cuál movido, por sitio (mismo orden que SITIOS). La última fila son las olas de Anakena: chicas, buenas, enormes. */
   static volatile double[][] CORTES = cortesDeFabrica();
-  static double[][] cortesDeFabrica() { return new double[][] {{25, 65}, {25, 65}, {10, 25}, {25, 65}, {25, 60, 85}}; }
+  static double[][] cortesDeFabrica() { return new double[][] {{25, 65}, {25, 65}, {10, 25}, {25, 65}, {10, 25}, {25, 60, 85}}; }
   static Sitio[] deFabrica() { return new Sitio[] {
     new Sitio("vinapu", "Vinapu", -27.20, -109.40, 165, 238, 50, 0.35, false),
-    new Sitio("vaihu", "Vaihu", -27.20, -109.37, 170, 240, 35, 0.5, false),
+    new Sitio("hangatee", "Hanga Te'e", -27.20, -109.37, 170, 240, 35, 0.5, false),
     new Sitio("hangaroa", "Caleta de Hanga Roa", -27.15, -109.44, 280, 0, 0, 1, true),
     new Sitio("anakena", "Anakena", -27.07, -109.32, 0, 0, 0, 1, false),
+    // Frente al último moai al norte de Tahai: los modelos no lo distinguen de la caleta, así que usa el mismo punto de mar. Va al final para no mover a los demás.
+    new Sitio("hangakioe", "Hanga Kio'e", -27.15, -109.44, 290, 0, 0, 1, true),
   }; }
   /** Ajustes que llegan con una versión nueva. Con null vuelve a los de fábrica; si algo no calza, no cambia nada. */
   static void aplicar(JSONObject a) throws JSONException {
@@ -73,12 +75,12 @@ final class Reglas {
       if (x.h >= 0.5 && x.t >= 8 && dif(x.dir, 0) <= 45) r.turbia = true;
     }
     r.ola = Math.sqrt(e);
-    double[][] todos = CORTES; double[] k = todos[3], o = todos[4]; Sitio[] ss = SITIOS;
+    double[][] todos = CORTES; double[] k = todos[3], o = todos[todos.length - 1]; Sitio[] ss = SITIOS;
     for (int i = 0; i < ss.length; i++) if (ss[i].id.equals(s.id)) k = todos[i];
     r.pct = Clima.percentil(modelo, s.id, r.ola);
     r.nivel = r.ola < 0.6 || r.pct < k[0] ? 0 : r.pct < k[1] ? 1 : 2;
     r.olas = r.pct < o[0] ? 0 : r.pct < o[1] ? 1 : r.pct < o[2] ? 2 : 3;
-    if (r.turbia) r.nivel = s.id.equals("hangaroa") ? 2 : Math.max(r.nivel, 1);
+    if (r.turbia) r.nivel = s.afuera ? 2 : Math.max(r.nivel, 1);
     if (hayViento) {
       double c = kmh * Math.max(0, Math.cos(Math.toRadians(dif(vdir, s.mira))));
       if (c >= 35 || kmh >= 45) r.nivel = 2;

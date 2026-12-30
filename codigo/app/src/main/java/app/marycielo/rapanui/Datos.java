@@ -72,7 +72,14 @@ final class Datos {
     for (int i = 0; i < l.length(); i++) if (l.optInt(i, -1) == d) return true;
     return false;
   }
-  static JSONObject ajustes(Context c) { try { return new JSONObject(prefs(c).getString("ajustes", "{}")); } catch (JSONException e) { return new JSONObject(); } }
+  /** Quien ya había elegido sitios recibe Hanga Te'e en lugar de Vaihu y se suma Hanga Kio'e, una sola vez. */
+  static JSONObject migrar(JSONObject a) throws JSONException {
+    JSONArray v = a.optJSONArray("sitios"); if (v == null || a.has("sitios5")) return a;
+    java.util.Set<String> x = new java.util.HashSet<>(); for (int i = 0; i < v.length(); i++) x.add(v.optString(i).equals("vaihu") ? "hangatee" : v.optString(i)); x.add("hangakioe");
+    JSONArray n = new JSONArray(); for (String id : Dibujo.IDS) if (x.contains(id)) n.put(id);
+    a.put("sitios", n); a.put("sitios5", true); return a;
+  }
+  static JSONObject ajustes(Context c) { try { return migrar(new JSONObject(prefs(c).getString("ajustes", "{}"))); } catch (JSONException e) { return new JSONObject(); } }
 
   /** Guarda cómo estaba el mar junto con lo que la app decía a esa hora, para contar aciertos. */
   static synchronized void anotar(Context c, String sitio, int real) throws JSONException {

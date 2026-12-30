@@ -17,7 +17,7 @@ public class DibujoTest {
   @Test public void todosLosAspectosYTamanos() throws Exception {
     JSONObject p = ReglasTest.armado(false); float[][] t = {{360, 200}, {360, 290}, {230, 175}, {412, 180}, {300, 170}};
     for (Aspecto a : Aspecto.values()) for (float[] s : t) {
-      Dibujo d = Dibujo.leer(p.toString(), "", false, new JSONObject(), ReglasTest.hora("2026-12-31T09:00")); assertEquals(4, d.sitios.size()); assertEquals(4, d.datitos.size());
+      Dibujo d = Dibujo.leer(p.toString(), "", false, new JSONObject(), ReglasTest.hora("2026-12-31T09:00")); assertEquals(5, d.sitios.size()); assertEquals(4, d.datitos.size());
       Awt g = new Awt(s[0], s[1], a); d.pintar(g, s[0], s[1], a); for (float[] x : g.textos) assertTrue(a + " " + s[0] + " se sale", x[0] >= 0 && x[1] <= s[0]);
       javax.imageio.ImageIO.write(g.im, "png", new File("/tmp/wg-" + a + "-" + (int) s[0] + "x" + (int) s[1] + ".png"));
     }
@@ -28,6 +28,6 @@ public class DibujoTest {
     assertFalse(Dibujo.leer(p.toString(), "", false, new JSONObject("{oculto:['noche']}"), ReglasTest.hora("2026-12-29T21:50")).deNoche);
     Dibujo v = Dibujo.leer("", "", false, new JSONObject(), 0); Awt g = new Awt(360, 200, Aspecto.original); v.pintar(g, 360, 200, Aspecto.original); assertTrue(v.cuando.startsWith("Toca"));
     assertEquals("Pronóstico vencido", Dibujo.leer(p.toString(), "", false, new JSONObject(), 1).titulo);
-    assertEquals(1, Dibujo.leer(p.toString(), "", false, new JSONObject("{sitios:['vaihu']}"), ReglasTest.hora("2026-12-31T09:00")).sitios.size());
+    assertEquals(1, Dibujo.leer(p.toString(), "", false, new JSONObject("{sitios:['hangatee']}"), ReglasTest.hora("2026-12-31T09:00")).sitios.size());
   }
 }

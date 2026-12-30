@@ -8,7 +8,7 @@ import org.json.JSONObject;
 
 /** El widget: qué dice y cómo se dibuja. No depende de Android, así se puede probar y mirar sin teléfono. */
 final class Dibujo {
-  static final String[] IDS = {"vinapu", "vaihu", "hangaroa", "anakena"}, NOMBRE = {"Vinapu", "Vaihu", "Caleta", "Anakena"};
+  static final String[] IDS = {"vinapu", "hangatee", "hangaroa", "hangakioe", "anakena"}, NOMBRE = {"Vinapu", "Hanga Te'e", "Caleta", "Hanga Kio'e", "Anakena"};
   static final String[] ESTADO = {"Piscina", "Movido", "No ir"}, OLAS = {"Sin olas", "Chicas", "Buenas", "Enormes"}, CIELO = {"Tapado", "Puede ser", "Despejado", "Promete"}, NOTA = {"Mala", "Regular", "Buena", "Excelente"};
   /** tono: 0 verde, 1 ámbar, 2 rojo, 3 olas, 4 dudoso. dibujo: tamaño de la ola del ícono. */
   static final class Sitio { String nombre, estado; int tono, dibujo; }
@@ -30,10 +30,10 @@ final class Dibujo {
     JSONArray ver = aj.optJSONArray("sitios"); String mejor = null; int mn = 9, ms = 9; double mp = 999; JSONObject an = null;
     for (int i = 0; i < IDS.length; i++) {
       JSONObject s = h.optJSONObject(IDS[i]); if (s == null || !elegido(ver, IDS[i])) continue;
-      boolean olas = i == 3 && !(s.getInt("nivel") == 0 && s.getInt("olas") == 0); int n = s.getInt(olas ? "olas" : "nivel"); boolean duda = s.getString(olas ? "olasSeguridad" : "seguridad").equals("baja");
+      boolean ana = IDS[i].equals("anakena"), olas = ana && !(s.getInt("nivel") == 0 && s.getInt("olas") == 0); int n = s.getInt(olas ? "olas" : "nivel"); boolean duda = s.getString(olas ? "olasSeguridad" : "seguridad").equals("baja");
       Sitio x = new Sitio(); x.nombre = NOMBRE[i]; x.estado = (olas ? OLAS : ESTADO)[n] + (duda ? "?" : ""); x.tono = duda ? 4 : olas ? 3 : n; x.dibujo = olas ? n : n; d.sitios.add(x);
       if (olas) an = s;
-      if (i < 3 || s.getInt("nivel") == 0) {
+      if (!ana || s.getInt("nivel") == 0) {
         int nv = s.getInt("nivel"), sg = s.getString("seguridad").equals("alta") ? 0 : s.getString("seguridad").equals("media") ? 1 : 2; double p = s.optDouble("pct", 50);
         if (nv < mn || nv == mn && (sg < ms || sg == ms && p < mp)) { mn = nv; ms = sg; mp = p; mejor = NOMBRE[i]; }
       }
@@ -91,8 +91,8 @@ final class Dibujo {
     if (!deNoche) for (int i = 0; i < sitios.size(); i++) tarjeta(g, m + (i % col) * (tw + 6), y + (i / col) * (th + 6), tw, th, sitios.get(i), a);
     y += filas * (th + 6);
     if (curva) marea(g, m, y + 2, w - 2 * m, h - pie - y - 10, a);
-    float dw = (w - 2 * m) / datitos.size(), dy = bajo ? h - 40 : h - pie - 4;
-    for (int i = 0; i < datitos.size(); i++) {
+    int nd = deNoche && chico ? Math.min(3, datitos.size()) : datitos.size(); float dw = (w - 2 * m) / nd, dy = bajo ? h - 40 : h - pie - 4;
+    for (int i = 0; i < nd; i++) {
       Datito d = datitos.get(i); float x = m + i * dw, tx = x + 27; icono(g, d.icono, x + 11, dy + 21, a);
       if (bajo) { g.texto(d.valor, tx - 3, dy + 26, cabe(g, d.valor, 13, 8, 1, dw - 26), 1, a.tinta, 0); continue; }
       g.texto(d.valor, tx, dy + 19, cabe(g, d.valor, 14.5f, 9, 1, dw - 29), 1, a.tinta, 0); g.texto(d.nota, tx, dy + 32, cabe(g, d.nota, 11, 8, 0, dw - 29), 0, a.suave, 0);
@@ -105,7 +105,7 @@ final class Dibujo {
     float cx = lado ? x + 8 + r : x + w / 2, cy = lado ? y + h / 2 : y + 8 + r; int dentro = lleno ? color : a.fondoClaro() ? 0xFFFFFFFF : 0xFF0A2430;
     if (lado && w < 74) { g.texto(s.nombre, x + w / 2, y + h / 2 - 4, cabe(g, s.nombre, 12, 8, 0, w - 8), 0, sobre, 1); g.texto(s.estado, x + w / 2, y + h / 2 + 12, cabe(g, s.estado, 13, 8, 1, w - 8), 1, lleno ? sobre : color, 1); return; }
     g.circulo(cx, cy, r, lleno ? sobre : color); ola(g, cx, cy, r, s.dibujo, dentro);
-    if (lado) { float tx = cx + r + 7, tw = x + w - tx - 5; boolean fino = h < 44; g.texto(s.nombre, tx, cy - (fino ? 3 : 2), cabe(g, s.nombre, fino ? 10.5f : 12, 8, 0, tw), 0, sobre, 0); g.texto(s.estado, tx, cy + (fino ? 10 : 13), cabe(g, s.estado, fino ? 12.5f : 14, 8, 1, tw), 1, lleno ? sobre : color, 0); }
+    if (lado) { float tx = cx + r + 7, tw = x + w - tx - 5; boolean fino = h < 44; if (h < 31) { g.texto(s.nombre, tx, cy - 2, cabe(g, s.nombre, 9, 7, 0, tw), 0, sobre, 0); g.texto(s.estado, tx, cy + 8.5f, cabe(g, s.estado, 10.5f, 7, 1, tw), 1, lleno ? sobre : color, 0); return; } g.texto(s.nombre, tx, cy - (fino ? 3 : 2), cabe(g, s.nombre, fino ? 10.5f : 12, 8, 0, tw), 0, sobre, 0); g.texto(s.estado, tx, cy + (fino ? 10 : 13), cabe(g, s.estado, fino ? 12.5f : 14, 8, 1, tw), 1, lleno ? sobre : color, 0); }
     else { float b = y + h - 8; g.texto(s.estado, x + w / 2, b, cabe(g, s.estado, 13.5f, 8, 1, w - 8), 1, lleno ? sobre : color, 1); g.texto(s.nombre, x + w / 2, b - 15, cabe(g, s.nombre, 11.5f, 8, 0, w - 8), 0, sobre, 1); }
   }
   /** La ola del ícono crece con el nivel: plana, chica, media, enorme. */
@@ -133,20 +133,40 @@ final class Dibujo {
     else if (n == 5) { g.circulo(x, y, 10, mar); ola(g, x, y, 10, 1, cl ? 0xFFFFFFFF : 0xFF0A2430); }
     else { g.circulo(x, y, 10, cl ? 0xFF9AA8C4 : 0x40FFFFFF); if (lunaIlum > 1) g.trazo(luna(x, y, 10, lunaIlum, lunaCrece), true, 0, cl ? 0xFFFFE9A8 : 0xFFF7E7A6); }
   }
-  /** La luna de esta noche y una barra por hora: mientras más alta, más despejado. */
+  /** La luna de esta noche y el cielo a distintas horas, con la mejor destacada. */
   private void cielo(Lienzo g, float x, float y, float w, float h, Aspecto a) {
-    boolean cl = a.fondoClaro(); int fuerte = cl ? 0xFF8A5A00 : 0xFFF7E7A6, normal = cl ? 0x66324A7A : 0x73CFC6FF, base = a == Aspecto.vistazo || a == Aspecto.bitacora || cl ? 0xFF1D1847 : 0x33000000;
-    g.caja(x, y, w, h, 16, base); if (cl) { fuerte = 0xFFF7E7A6; normal = 0x73CFC6FF; }
+    boolean cl = a.fondoClaro(); int base = a == Aspecto.vistazo || a == Aspecto.bitacora || cl ? 0xFF1D1847 : 0x33000000;
+    g.caja(x, y, w, h, 16, base);
     float r = Math.min(h / 2 - 9, Math.min(34, w * 0.12f)), cx = x + 12 + r; boolean nombre = h >= 74 && r > 16; if (nombre) r = Math.min(r, (h - 32) / 2); float cy = nombre ? y + 9 + (h - 32) / 2 : y + h / 2;
     float lado = Math.max(2 * r, nombre ? Math.min(w * 0.3f, g.ancho(luna, 10.5f, 0)) : 0); cx = x + 11 + lado / 2;
     g.circulo(cx, cy, r, 0xFF4A437C); if (lunaIlum > 1) g.trazo(luna(cx, cy, r, lunaIlum, lunaCrece), true, 0, 0xFFF7E7A6);
     if (nombre) g.texto(luna, cx, Math.min(y + h - 8, cy + r + 20), cabe(g, luna, 10.5f, 7, 0, lado + 4), 0, 0xFFE4DEFA, 1);
-    float bx = x + 11 + lado + 14, bw = x + w - 10 - bx, top = y + 20, bajo = y + h - 17, p = bw / Math.max(1, horas.length);
-    g.texto("Cielo despejado", bx, y + 14, cabe(g, "Cielo despejado", 10.5f, 7, 0, bw), 0, 0xFFE4DEFA, 0);
-    for (int i = 0; i < horas.length; i++) {
-      float al = Math.max(2.5f, (bajo - top) * despejado[i] / 100f), z = bx + i * p, an = Math.max(3, p - 3); g.caja(z, top, an, bajo - top, Math.min(3, an / 2), 0x1FFFFFFF);
-      g.caja(z, bajo - al, an, al, Math.min(3, an / 2), pasadas[i] ? 0x40CFC6FF : mejores[i] ? fuerte : normal); if (i % 2 == 0) g.texto("" + horas[i], z + an / 2, bajo + 12, 10, 0, 0xFFE4DEFA, 1);
+    float bx = x + 11 + lado + 10, bw = x + w - 6 - bx; int k = horas.length, n = Math.max(1, Math.min((k + 1) / 2, (int) (bw / 33))), paso = Math.max(1, (k + n - 1) / n); float p = bw / n;
+    int ini = 0; for (int i = 0; i < k; i++) if (mejores[i]) { ini = i % paso; break; }
+    while (ini + (n - 1) * paso >= k) { n--; p = bw / Math.max(1, n); }
+    float ico = Math.min(15, Math.min(p * 0.36f, (h - 34) / 2)), alto = Math.min(h - 10, 2 * ico + 46), y0 = y + (h - alto) / 2; boolean rotulo = alto >= 2 * ico + 42;
+    for (int i = 0; i < n; i++) {
+      int q = ini + i * paso; float mx = bx + p * (i + 0.5f); boolean mej = mejores[q]; int tin = pasadas[q] ? 0x73E4DEFA : 0xFFF1EDFF;
+      if (mej) g.caja(mx - p / 2 + 1.5f, y0, p - 3, alto, 9, 0x40F7E7A6);
+      if (mej && rotulo) g.texto("Mejor", mx, y0 + 14, cabe(g, "Mejor", 11, 7, 1, p - 6), 1, 0xFFF7E7A6, 1);
+      tiempo(g, mx, rotulo ? y0 + 20 + ico : y0 + 5 + ico, ico, despejado[q], pasadas[q]);
+      String t = horas[q] + ":00"; g.texto(t, mx, y0 + alto - 7, cabe(g, t, 11.5f, 7, mej ? 1 : 0, p - 4), mej ? 1 : 0, tin, 1);
     }
+  }
+  /** Como en las apps del tiempo: estrellas si está despejado, estrella y nube si hay algunas, nube si está tapado. */
+  private static void tiempo(Lienzo g, float x, float y, float r, int claro, boolean paso) {
+    int al = paso ? 0x66000000 : 0xFF000000, es = al | 0xF7E7A6, nu = al | 0xB9C3DC;
+    if (claro >= 70) { estrella(g, x - r * 0.18f, y + r * 0.12f, r * 0.78f, es); estrella(g, x + r * 0.68f, y - r * 0.55f, r * 0.36f, es); estrella(g, x + r * 0.7f, y + r * 0.62f, r * 0.24f, es); }
+    else if (claro >= 35) { estrella(g, x + r * 0.3f, y - r * 0.32f, r * 0.68f, es); nube(g, x - r * 0.1f, y + r * 0.34f, r * 0.74f, nu); }
+    else nube(g, x, y, r, nu);
+  }
+  private static void estrella(Lienzo g, float x, float y, float r, int c) {
+    float[] p = new float[20]; for (int i = 0; i < 10; i++) { double t = Math.PI * (i / 5.0 - 0.5), q = i % 2 == 0 ? r : r * 0.45; p[2 * i] = x + (float) (q * Math.cos(t)); p[2 * i + 1] = y + (float) (q * Math.sin(t)); } g.trazo(p, true, 0, c);
+  }
+  /** Una sola silueta, para que no se note el cruce cuando va transparente. */
+  private static void nube(Lienzo g, float x, float y, float r, int c) {
+    float[] p = new float[66]; for (int i = 0; i < 33; i++) { double t = Math.PI * (1 + i / 32.0), u = Math.cos(t); double a = 0; for (double[] b : new double[][] {{-0.5, 0.42, 0.12}, {0.08, 0.56, 0.3}, {0.62, 0.36, 0.1}}) { double v = u * 0.98 - b[0]; if (Math.abs(v) < b[1]) a = Math.max(a, b[2] + Math.sqrt(b[1] * b[1] - v * v)); } p[2 * i] = x + (float) (u * r); p[2 * i + 1] = y + r * 0.45f - (float) (a * r); }
+    p[1] = y + r * 0.3f; p[65] = y + r * 0.3f; float[] q = java.util.Arrays.copyOf(p, 70); q[66] = x + r * 0.85f; q[67] = y + r * 0.5f; q[68] = x - r * 0.85f; q[69] = y + r * 0.5f; g.trazo(q, true, 0, c);
   }
   private void marea(Lienzo g, float x, float y, float w, float h, Aspecto a) {
     double lo = 9, hi = -9; for (double v : marea) { lo = Math.min(lo, v); hi = Math.max(hi, v); }

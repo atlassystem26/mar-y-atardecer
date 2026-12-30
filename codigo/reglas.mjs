@@ -4,15 +4,18 @@ export const SITIOS = {
   anakena: { nombre: 'Anakena', lat: -27.07, lon: -109.32, mira: 0 },      // costa norte (SUPUESTO: orientación aprox.)
   // Vinapu está pegado a Rano Kau, así que la sombra es más ancha y fuerte que en Vaihu. SUPUESTO.
   vinapu:  { nombre: 'Vinapu', lat: -27.20, lon: -109.40, mira: 165, sombra: { centro: 238, ancho: 50, factor: 0.35 } },
-  vaihu:   { nombre: 'Vaihu', lat: -27.20, lon: -109.37, mira: 170,
+  // Bahía pesquera junto al ahu de Vaihu: se usa el mar de enfrente, igual que antes para Vaihu.
+  hangatee:{ nombre: "Hanga Te'e", lat: -27.20, lon: -109.37, mira: 170,
     sombra: { centro: 240, ancho: 35, factor: 0.5 } }, // Rano Kau frena el oleaje del suroeste (buzos de la caleta); factor SUPUESTO
   hangaroa:{ nombre: 'Caleta de Hanga Roa', lat: -27.15, lon: -109.44, mira: 280, afuera: true }, // costa oeste; se nada por fuera del motu Hava, mar abierto
+  // Frente al último moai al norte de Tahai. Los modelos no lo distinguen de la caleta: mismo punto de mar, otra orientación (SUPUESTO).
+  hangakioe:{ nombre: "Hanga Kio'e", lat: -27.15, lon: -109.44, mira: 290, afuera: true },
 };
 import { CLIMA } from './clima.mjs';
 // Cada sitio se compara con su propio año: % del año con menos ola que ahora. Así se corrige que un modelo calcule siempre más alto.
 // SUPUESTO, elegido para que haya algún sitio posible ~85% de los días (lo habitual según quien conoce los sitios).
 // La caleta es más exigente: el 29-dic-2026 la salida era imposible con percentiles 8 a 54 (mediana 29).
-export const CORTES = { vinapu: [25, 65], vaihu: [25, 65], hangaroa: [10, 25], anakena: [25, 65] }, OLAS = [25, 60, 85];
+export const CORTES = { vinapu: [25, 65], hangatee: [25, 65], hangaroa: [10, 25], hangakioe: [10, 25], anakena: [25, 65] }, OLAS = [25, 60, 85];
 export function percentil(modelo, sitio, ola) {
   const q = CLIMA[modelo][sitio]; if (ola <= q[0]) return 0; if (ola >= q[20]) return 100;
   let i = 0; while (ola >= q[i + 1]) i++;
@@ -61,7 +64,7 @@ export function evaluar(sitio, trenes, viento, modelo = 'meteofrance_wave') {
   const pct = percentil(modelo, sitio, ola), [a, b] = CORTES[sitio], base = ola < UMBRAL.chica || pct < a ? 0 : pct < b ? 1 : 2;
   let nivel = base;
   let aleja = false;
-  if (norte) nivel = sitio === 'hangaroa' ? 2 : Math.max(nivel, 1);
+  if (norte) nivel = s.afuera ? 2 : Math.max(nivel, 1);
   if (viento) {
     const haciaCosta = viento.kmh * Math.max(0, Math.cos(difAng(viento.dir, s.mira) * Math.PI / 180));
     if (haciaCosta >= UMBRAL.vientoNoIr || viento.kmh >= UMBRAL.vientoFuerte) nivel = 2;

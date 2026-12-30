@@ -39,6 +39,10 @@ public class ReglasTest {
   }
   static long hora(String t) { return java.time.LocalDateTime.parse(t).atZone(java.time.ZoneId.of("Pacific/Easter")).toInstant().toEpochMilli(); }
   static String mom(String t, String aj) throws Exception { return String.join(" ", Datos.momento(hora(t), new JSONObject(aj))); }
+  @Test public void sitiosElegidosAntes() throws Exception {
+    assertEquals("[\"vinapu\",\"hangatee\",\"hangakioe\"]", Datos.migrar(new JSONObject("{sitios:['vaihu','vinapu']}")).getJSONArray("sitios").toString());
+    assertEquals(1, Datos.migrar(new JSONObject("{sitios:['vinapu'],sitios5:true}")).getJSONArray("sitios").length()); assertFalse(Datos.migrar(new JSONObject()).has("sitios"));
+  }
   @Test public void horaDelWidget() throws Exception {
     assertEquals("2026-12-31 18 Hoy", mom("2026-12-31T09:00", "{}")); // jueves: a la salida
     assertEquals("2026-12-31 19 Hoy", mom("2026-12-31T18:40", "{}"));
