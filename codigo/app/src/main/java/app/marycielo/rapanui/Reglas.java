@@ -27,7 +27,7 @@ final class Reglas {
   /** El promedio de modelos aplana los días grandes: estirarlo 1,2 veces sube de 45 a 69% los días enormes avisados a 3 días (un año contra ERA5). */
   static final double ESTIRA = 1.2;
   static final double[] POR_DIA = {0, 5, 13, 23, 40, 60, 90}, Z = {-1.5932, -0.9674, -0.5895, -0.2822, 0, 0.2822, 0.5895, 0.9674, 1.5932};
-  static double[][] cortesDeFabrica() { return new double[][] {{25, 45, 65}, {25, 45, 65}, {10, 17, 25}, {25, 45, 65}, {10, 17, 25}, {25, 60, 85}}; }
+  static double[][] cortesDeFabrica() { return new double[][] {{25, 45, 65}, {25, 45, 65}, {10, 17, 40}, {25, 45, 65}, {10, 17, 40}, {25, 60, 85}}; }
   static Sitio[] deFabrica() { return new Sitio[] {
     new Sitio("vinapu", "Vinapu", -27.20, -109.40, 165, 238, 50, 0.35, false),
     new Sitio("hangatee", "Hanga Te'e", -27.20, -109.37, 170, 240, 35, 0.5, false),
@@ -92,7 +92,7 @@ final class Reglas {
   static int indice(Sitio s) { Sitio[] ss = SITIOS; for (int i = 0; i < ss.length; i++) if (ss[i].id.equals(s.id)) return i; throw new IllegalArgumentException(s.id); }
   private static int tramo(double p, double[] k) { return p < k[0] ? 0 : p < k[1] ? 1 : p < k[2] ? 2 : 3; }
   /** Con oleaje del norte: caleta y su costa siempre malas, Anakena movida, costa sur a lo más "bueno" (queda al otro lado de la isla). */
-  private static int pisoNorte(Sitio s) { return s.afuera ? 3 : llega(0, s) < 0.5 ? 1 : 2; }
+  private static int pisoNorte(Sitio s) { return !s.afuera && llega(0, s) < 0.5 ? 1 : 2; }
   static boolean aleja(Sitio s, double kmh, double dir) { return s.afuera && -kmh * Math.cos(Math.toRadians(dif(dir, s.mira))) >= 20; }
   /** Lo peor que puede dejar el viento, sin mirar la ola. */
   static int piso(Sitio s, double kmh, double dir) {

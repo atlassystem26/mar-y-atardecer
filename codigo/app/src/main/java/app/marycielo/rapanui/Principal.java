@@ -117,8 +117,13 @@ public class Principal extends Activity {
     @JavascriptInterface public void refrescar() { runOnUiThread(() -> Principal.this.refrescar(true)); }
     @JavascriptInterface public void anotar(String sitio, int real) { try { if (real >= 0 && real <= 3) Datos.anotar(Principal.this, sitio, real); } catch (JSONException | IllegalArgumentException e) { /* nada que guardar */ } }
     @JavascriptInterface public void deshacer() { try { Datos.borrarUltima(Principal.this); } catch (JSONException e) { /* nada que borrar */ } }
-    @JavascriptInterface public void compartir() {
-      startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Datos.notas(Principal.this)), "Compartir mis notas"));
+    @JavascriptInterface public void anotarMas(String sitio, int real, String mas) { try { if (real >= 0 && real <= 3) Datos.anotar(Principal.this, sitio, real, new JSONObject(mas)); } catch (JSONException | IllegalArgumentException e) { /* nada que guardar */ } }
+    @JavascriptInterface public void borrar(int i) { try { Datos.borrar(Principal.this, i); } catch (JSONException e) { /* nada que borrar */ } }
+    @JavascriptInterface public void compartir(String texto) {
+      startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto), "Compartir mis notas"));
+    }
+    @JavascriptInterface public void copiar(String texto) {
+      runOnUiThread(() -> ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Mis notas", texto)));
     }
     @JavascriptInterface public void listo() { abrio = true; Version.abrio(Principal.this); }
     @JavascriptInterface public String ajustes() { return Datos.ajustes(Principal.this).toString(); }

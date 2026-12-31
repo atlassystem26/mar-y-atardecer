@@ -100,9 +100,13 @@ final class Datos {
     return a;
   }
   /** Guarda cómo estaba el mar junto con lo que la app decía a esa hora, para contar aciertos. */
-  static synchronized void anotar(Context c, String sitio, int real) throws JSONException {
-    long t = System.currentTimeMillis(); boolean sol = sitio.equals("atardecer"); if (!sol) Reglas.sitio(sitio);
-    JSONObject n = new JSONObject(); n.put("t", t); n.put("cuando", formato("yyyy-MM-dd HH:mm", t)); n.put("sitio", sitio); n.put("real", real); n.put("escala", 4);
+  static void anotar(Context c, String sitio, int real) throws JSONException { anotar(c, sitio, real, new JSONObject()); }
+  /** mas: hora (la de hoy en que lo vio), entrada, adentro y texto; todo es opcional. */
+  static synchronized void anotar(Context c, String sitio, int real, JSONObject mas) throws JSONException {
+    long t = cuando(System.currentTimeMillis(), mas.optInt("hora", -1)); boolean sol = sitio.equals("atardecer"); if (!sol) Reglas.sitio(sitio);
+    JSONObject n = new JSONObject(); n.put("t", t); n.put("cuando", formato("yyyy-MM-dd HH:mm", t)); n.put("sitio", sitio); n.put("real", real); n.put("escala", 4); n.put("id", System.currentTimeMillis());
+    for (String x : new String[] {"entrada", "adentro"}) if (mas.has(x)) n.put(x, Math.max(0, Math.min(2, mas.getInt(x))));
+    String tx = mas.optString("texto").trim(); if (!tx.isEmpty()) n.put("texto", tx.substring(0, Math.min(600, tx.length())));
     Calendar k = Calendar.getInstance(ISLA); k.setTimeInMillis(t);
     int h = Math.max(Pronostico.DESDE, Math.min(Pronostico.HASTA, k.get(Calendar.HOUR_OF_DAY) + (k.get(Calendar.MINUTE) >= 30 ? 1 : 0)));
     String p = pronostico(c);
@@ -113,6 +117,13 @@ final class Datos {
       else if (o != null && o.has(sitio)) n.put("dijo", o.getJSONObject(sitio));
     }
     JSONArray a = new JSONArray(notas(c)); a.put(n); prefs(c).edit().putString("notas", a.toString()).commit();
+  }
+  /** El momento de hoy, en la isla, a esa hora; ahora si no hay hora o todavía no llega. */
+  static long cuando(long ahora, int hora) {
+    if (hora < 0 || hora > 23) return ahora; Calendar k = Calendar.getInstance(ISLA); k.setTimeInMillis(ahora); k.set(Calendar.HOUR_OF_DAY, hora); k.set(Calendar.MINUTE, 0); k.set(Calendar.SECOND, 0); return Math.min(ahora, k.getTimeInMillis());
+  }
+  static synchronized void borrar(Context c, int i) throws JSONException {
+    JSONArray a = new JSONArray(notas(c)); if (i >= 0 && i < a.length()) a.remove(i); prefs(c).edit().putString("notas", a.toString()).commit();
   }
   static synchronized void borrarUltima(Context c) throws JSONException {
     JSONArray a = new JSONArray(notas(c)); if (a.length() > 0) a.remove(a.length() - 1); prefs(c).edit().putString("notas", a.toString()).commit();

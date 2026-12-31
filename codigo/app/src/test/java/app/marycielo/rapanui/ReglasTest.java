@@ -62,6 +62,9 @@ public class ReglasTest {
     assertEquals(3, a.getJSONObject(0).getInt("real")); assertEquals(2, a.getJSONObject(0).getJSONObject("dijo").getInt("nivel")); assertEquals(3, a.getJSONObject(1).getInt("real")); assertEquals(1, a.getJSONObject(2).getInt("real"));
     assertEquals(a.toString(), Datos.migrarNotas(new JSONArray(a.toString())).toString());
   }
+  @Test public void notaConHora() throws Exception {
+    long t = hora("2026-12-31T18:11"); assertEquals(hora("2026-12-31T14:00"), Datos.cuando(t, 14)); assertEquals(t, Datos.cuando(t, -1)); assertEquals(t, Datos.cuando(t, 20));
+  }
   @Test public void botonVuelveSolo() {
     assertEquals("mar", Datos.vigente("mar", 1000 + Datos.RATO, 1000)); assertEquals("", Datos.vigente("mar", 1000 + Datos.RATO, 1001 + Datos.RATO)); assertEquals("", Datos.vigente("mar", 9000 + Datos.RATO, 1000));
   }

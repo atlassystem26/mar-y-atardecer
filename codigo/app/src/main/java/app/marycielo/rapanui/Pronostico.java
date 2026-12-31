@@ -15,7 +15,7 @@ final class Pronostico {
   static final String[] VIENTO = {"ecmwf_ifs025", "gfs_seamless", "icon_seamless", "gem_seamless", "meteofrance_seamless", "ukmo_seamless", "jma_seamless", "ecmwf_aifs025_single"};
   static final String[] TREN = {"wind_wave", "swell_wave", "secondary_swell_wave", "tertiary_swell_wave"};
   /** Sube cuando cambia lo que se guarda: así la app nueva no se queda con datos viejos. */
-  static final int V = 9;
+  static final int V = 10;
   static final int DESDE = 8, HASTA = 20;
 
   static String base() {

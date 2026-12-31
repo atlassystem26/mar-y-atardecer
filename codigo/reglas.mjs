@@ -14,8 +14,9 @@ export const SITIOS = {
 import { CLIMA } from './clima.mjs';
 // Cada sitio se compara con su propio año: % del año con menos ola que ahora. Así se corrige que un modelo calcule siempre más alto.
 // SUPUESTO, elegido para que haya algún sitio posible ~85% de los días (lo habitual según quien conoce los sitios).
-// La caleta es más exigente: el 29-dic-2026 la salida era imposible con percentiles 8 a 54 (mediana 29).
-export const CORTES = { vinapu: [25, 45, 65], hangatee: [25, 45, 65], hangaroa: [10, 17, 25], hangakioe: [10, 17, 25], anakena: [25, 45, 65] }, OLAS = [25, 60, 85];
+// La caleta es más exigente: el 29-dic-2026 la salida era imposible con percentil 32 (modelos entre 8 y 64). El 31-dic-2026 a las 14:30, con 35 a 40 y oleaje del noroeste,
+// entrar era difícil pero no imposible, y adentro estaba relativamente tranquilo: por eso "movido" llega hasta 40.
+export const CORTES = { vinapu: [25, 45, 65], hangatee: [25, 45, 65], hangaroa: [10, 17, 40], hangakioe: [10, 17, 40], anakena: [25, 45, 65] }, OLAS = [25, 60, 85];
 export function percentil(modelo, sitio, ola) {
   const q = CLIMA[modelo][sitio]; if (ola <= q[0]) return 0; if (ola >= q[20]) return 100;
   let i = 0; while (ola >= q[i + 1]) i++;
@@ -65,8 +66,8 @@ export function olaEnSitio(trenes, s, viento) {
   }
   return Math.sqrt(e);
 }
-// Con oleaje del norte: la caleta y su costa, siempre malas (buzos); Anakena, movida; la costa sur queda al otro lado de la isla: puede estar turbia, pero se puede nadar (SUPUESTO).
-const pisoNorte = s => s.afuera ? 3 : llega(0, s) < 0.5 ? 1 : 2;
+// Con oleaje del norte: la caleta y su costa, nunca buenas (buzos), pero no siempre imposibles (visto el 31-dic-2026); Anakena, movida; la costa sur queda al otro lado de la isla: puede estar turbia, pero se puede nadar (SUPUESTO).
+const pisoNorte = s => !s.afuera && llega(0, s) < 0.5 ? 1 : 2;
 const base4 = (sitio, pct) => { const c = CORTES[sitio]; return pct < c[0] ? 0 : pct < c[1] ? 1 : pct < c[2] ? 2 : 3; };
 // Lo peor que puede dejar el viento, sin mirar la ola.
 export function piso(s, viento) {
