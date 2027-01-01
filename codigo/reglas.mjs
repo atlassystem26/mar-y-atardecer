@@ -1,11 +1,11 @@
 // Reglas: de oleaje + viento a "piscina" / "movido" / "no-ir" por sitio.
 // Los valores marcados SUPUESTO están sin calibrar; se ajustan con observaciones reales.
 export const SITIOS = {
-  anakena: { nombre: 'Anakena', lat: -27.07, lon: -109.32, mira: 0 },      // costa norte (SUPUESTO: orientación aprox.)
+  anakena: { nombre: 'Anakena', lat: -27.07, lon: -109.32, mira: 335, abre: [30, 85, 0.1] }, // bahía angosta: entra el oleaje del noroeste al norte (Surf-Forecast da noroeste como mejor dirección); el del este casi no entra (video del 1-ene-2027). Ángulos SUPUESTO
   // Vinapu está pegado a Rano Kau, así que la sombra es más ancha y fuerte que en Vaihu. SUPUESTO.
   vinapu:  { nombre: 'Vinapu', lat: -27.20, lon: -109.40, mira: 165, sombra: { centro: 238, ancho: 50, factor: 0.35 } },
   // Bahía pesquera junto al ahu de Vaihu: se usa el mar de enfrente, igual que antes para Vaihu.
-  hangatee:{ nombre: "Hanga Te'e", lat: -27.20, lon: -109.37, mira: 170,
+  hangatee:{ nombre: 'Vaihu', lat: -27.20, lon: -109.37, mira: 170,
     sombra: { centro: 240, ancho: 35, factor: 0.5 } }, // Rano Kau frena el oleaje del suroeste (buzos de la caleta); factor SUPUESTO
   hangaroa:{ nombre: 'Caleta de Hanga Roa', lat: -27.15, lon: -109.44, mira: 280, afuera: true }, // costa oeste; se nada por fuera del motu Hava, mar abierto
   // Frente al último moai al norte de Tahai. Los modelos no lo distinguen de la caleta: mismo punto de mar, otra orientación (SUPUESTO).
@@ -16,7 +16,7 @@ import { CLIMA } from './clima.mjs';
 // SUPUESTO, elegido para que haya algún sitio posible ~85% de los días (lo habitual según quien conoce los sitios).
 // La caleta es más exigente: el 29-dic-2026 la salida era imposible con percentil 32 (modelos entre 8 y 64). El 31-dic-2026 a las 14:30, con 35 a 40 y oleaje del noroeste,
 // entrar era difícil pero no imposible, y adentro estaba relativamente tranquilo: por eso "movido" llega hasta 40.
-export const CORTES = { vinapu: [25, 45, 65], hangatee: [25, 45, 65], hangaroa: [10, 17, 40], hangakioe: [10, 17, 40], anakena: [25, 45, 65] }, OLAS = [25, 60, 85];
+export const CORTES = { vinapu: [25, 45, 65], hangatee: [25, 45, 65], hangaroa: [10, 17, 40], hangakioe: [10, 17, 40], anakena: [25, 45, 65] }, OLAS = [40, 80, 93];
 export function percentil(modelo, sitio, ola) {
   const q = CLIMA[modelo][sitio]; if (ola <= q[0]) return 0; if (ola >= q[20]) return 100;
   let i = 0; while (ola >= q[i + 1]) i++;
@@ -35,15 +35,16 @@ export const UMBRAL = { chica: 0.6, vientoAlgo: 12, vientoMovido: 20, vientoNoIr
 const difAng = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 
 // Fracción de la altura que llega: total hasta 60° del frente, cae hasta 0.15 a 130° (la ola rodea la isla).
-export function exposicion(dirDesde, mira) {
+// Una bahía puede ser más angosta: abre = [ángulo con entrada total, ángulo donde casi no entra, lo que queda].
+export function exposicion(dirDesde, mira, [a, b, m] = [60, 130, 0.15]) {
   const d = difAng(dirDesde, mira);
-  if (d <= 60) return 1;
-  if (d >= 130) return 0.15;
-  return 0.15 + 0.85 * (0.5 + 0.5 * Math.cos(Math.PI * (d - 60) / 70));
+  if (d <= a) return 1;
+  if (d >= b) return m;
+  return m + (1 - m) * (0.5 + 0.5 * Math.cos(Math.PI * (d - a) / (b - a)));
 }
 // Exposición del sitio, contando la sombra de un volcán: máxima en su centro, nula en los bordes.
 export function llega(dir, s) {
-  let e = exposicion(dir, s.mira);
+  let e = exposicion(dir, s.mira, s.abre);
   if (s.sombra) {
     const d = difAng(dir, s.sombra.centro);
     if (d < s.sombra.ancho) e *= 1 - (1 - s.sombra.factor) * Math.cos(Math.PI / 2 * d / s.sombra.ancho);
@@ -76,20 +77,22 @@ export function piso(s, viento) {
   const nivel = c >= UMBRAL.vientoNoIr || viento.kmh >= UMBRAL.vientoFuerte ? 3 : c >= UMBRAL.vientoMovido || aleja ? 2 : c >= UMBRAL.vientoAlgo ? 1 : 0;
   return { nivel, aleja };
 }
+// Una ola chica no molesta para snorkel aunque sea grande para ese sitio: bajo 0,5 m no cuenta y desde 0,7 m cuenta entera.
+const suave = ola => Math.max(0, Math.min(1, (ola - 0.5) / 0.2));
 // Junta todos los modelos de ola y de viento: recorre cada caso posible y cuenta en cuántos el mar queda en cada nivel.
 // olas: [{ola, pct, turbia}] uno por modelo; vientos: [{kmh, dir}]; dia: días que faltan.
 export function combinar(sitio, olas, vientos, dia) {
-  const s = SITIOS[sitio], p = olas.map(r => r.ola < UMBRAL.chica ? 0 : r.pct), n = p.length, m = p.reduce((a, b) => a + b, 0) / n, v = p.reduce((a, b) => a + (b - m) ** 2, 0) / n;
+  const s = SITIOS[sitio], p = olas.map(r => r.pct * suave(r.ola)), n = p.length, mo = olas.reduce((a, r) => a + r.pct, 0) / n, m = p.reduce((a, b) => a + b, 0) / n, v = p.reduce((a, b) => a + (b - m) ** 2, 0) / n;
   const [fijo, des] = ERROR[sitio], e = Math.sqrt(fijo + des * v + POR_DIA[Math.max(0, Math.min(6, dia))]), pn = olas.filter(r => r.turbia).length / n;
   const vs = vientos.length ? vientos.flatMap(w => ERROR_VIENTO.map(d => piso(s, { kmh: Math.max(0, w.kmh + d), dir: w.dir }).nivel)) : [0], cu = [0, 0, 0, 0], ol = [0, 0, 0, 0];
   for (const z of Z) {
     const q = Math.max(0, Math.min(100, m + e * z)), b = base4(sitio, q);
-    const g = 50 + ESTIRA * (m - 50) + e * z;
+    const g = 50 + ESTIRA * (mo - 50) + e * z;
     ol[g < OLAS[0] ? 0 : g < OLAS[1] ? 1 : g < OLAS[2] ? 2 : 3] += 1 / Z.length;
     for (const w of vs) { const k = 1 / (Z.length * vs.length); cu[Math.max(b, w)] += k * (1 - pn); cu[Math.max(b, w, pisoNorte(s))] += k * pn; }
   }
   const centro = a => { let t = 0; for (let i = 0; i < 3; i++) { t += a[i]; if (t > 0.5 + 1e-9) return i; } return 3; }; // empate: el más cauto
-  return { nivel: centro(cu), piscina: cu[0], buena: cu[0] + cu[1], pct: m, olas: centro(ol), grandes: ol[2] + ol[3] };
+  return { nivel: centro(cu), piscina: cu[0], buena: cu[0] + cu[1], pct: mo, olas: centro(ol), grandes: ol[2] + ol[3] };
 }
 // viento: {kmh, dir} o null si no hay dato (se informa, no se inventa).
 export function evaluar(sitio, trenes, viento, modelo = 'meteofrance_wave') {

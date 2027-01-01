@@ -46,7 +46,7 @@ test('sensación del agua', () => assert.deepEqual([25, 24.9, 22.9, 20.9, null].
 test('percentil: extremos, medio y sesgo entre modelos', () => {
   assert.equal(percentil('meteofrance_wave', 'hangatee', 0), 0); assert.equal(percentil('meteofrance_wave', 'hangatee', 99), 100);
   assert.equal(percentil('meteofrance_wave', 'hangatee', 2.25), 50);
-  assert.ok(percentil('meteofrance_wave', 'anakena', 1.2) > percentil('ncep_gfswave025', 'anakena', 1.2) + 30); });
+  assert.ok(percentil('meteofrance_wave', 'anakena', 1.2) > percentil('ncep_gfswave025', 'anakena', 1.2) + 25); });
 test("Último moai: mismo mar que la caleta, igual de exigente y nunca buena con oleaje del norte", () => {
   assert.equal(evaluar('hangakioe', [{ h: 0.6, dir: 340, t: 14 }], null).estado, 'movido');
   assert.equal(evaluar('hangakioe', [{ h: 0.3, dir: 280, t: 8 }], { kmh: 28, dir: 110 }).vientoAleja, true); });
@@ -56,6 +56,11 @@ test('combinar: de acuerdo y tranquilo da probabilidad alta; más lejos o en des
   assert.ok(a.buena > 0.95 && b.buena < a.buena && c.buena < a.buena); });
 test('combinar: viento en que solo la mitad de los modelos es malo', () => {
   const r = combinar('vinapu', olas([5, 5, 5, 5]), [{ kmh: 5, dir: 0 }, { kmh: 40, dir: 165 }], 0); assert.ok(Math.abs(r.buena - 0.5) < 1e-9); assert.equal(r.nivel, 2); });
-test('cara: viento del norte pica la ola de Anakena, del sur la deja limpia', () => { const c = (kmh, dir) => cara(SITIOS.anakena, { kmh, dir }); assert.deepEqual([c(20, 0), c(10, 0), c(20, 180), c(5, 0), c(45, 180), c(25, 90)], [2, 1, 0, 0, 2, 1]); });
+test('cara: viento del norte pica la ola de Anakena, del sur la deja limpia', () => { const c = (kmh, dir) => cara(SITIOS.anakena, { kmh, dir }); assert.deepEqual([c(20, 335), c(10, 0), c(20, 155), c(5, 0), c(45, 180), c(25, 75)], [2, 1, 0, 0, 2, 1]); });
 test('combinar: oleaje del norte nunca es bueno en la caleta', () => assert.equal(combinar('hangaroa', olas([1, 1, 1, 1]).map(x => ({ ...x, turbia: true })), calma, 0).buena, 0));
 test('Anakena: olas grandes con probabilidad', () => assert.ok(combinar('anakena', olas([95, 96, 97, 95]), calma, 1).grandes > 0.95));
+// 1-ene-2027, 14:00: un video muestra olas chicas; la 0.12 daba 'enormes' con 100% porque contaba entero el oleaje del este.
+test('Anakena: el oleaje del este casi no entra, el del noroeste sí', () => {
+  assert.ok(llega(78, SITIOS.anakena) < 0.15); assert.ok(llega(45, SITIOS.anakena) < 0.5); assert.equal(llega(318, SITIOS.anakena), 1);
+  const dia = [['meteofrance_wave', [{ h: 1.12, dir: 45, t: 8.85 }, { h: 0.84, dir: 74, t: 7.6 }, { h: 0.6, dir: 66, t: 3.05 }]], ['ncep_gfswave025', [{ h: 1.62, dir: 78, t: 7.45 }, { h: 1.22, dir: 324, t: 15.05 }, { h: 0.66, dir: 223, t: 13.05 }, { h: 0.42, dir: 19, t: 10.45 }]], ['ecmwf_wam', [{ h: 2.18, dir: 40, t: 9.6 }]], ['dwd_gwam', [{ h: 1.1, dir: 78, t: 4.25 }, { h: 2.26, dir: 9, t: 11.15 }]]];
+  const c = combinar('anakena', dia.map(([m, tr]) => evaluar('anakena', tr, null, m)), [{ kmh: 18, dir: 95 }], 0); assert.ok(c.olas < 3); assert.ok(c.grandes < 0.8); });

@@ -22,7 +22,6 @@ public class Aviso extends BroadcastReceiver {
   static final class Cosa { final String tipo, titulo, detalle; Cosa(String t, String a, String b) { tipo = t; titulo = a; detalle = b; } }
 
   // ---- Qué merece un aviso ----
-  private static String m(double x) { double r = Math.round(x * 2) / 2.0; return r == Math.floor(r) ? String.valueOf((int) r) : String.valueOf(r).replace('.', ','); }
   private static String rato(List<Integer> h) { int a = h.get(0), z = a; for (int x : h) if (x == z + 1) z = x; return a == z ? "a las " + a + ":00" : "de " + a + ":00 a " + z + ":00"; }
   private static boolean ve(JSONObject aj, String id) { return Dibujo.elegido(aj.optJSONArray("sitios"), id); }
 
@@ -33,7 +32,7 @@ public class Aviso extends BroadcastReceiver {
     int de = Datos.libre(k, aj) ? Pronostico.DESDE : Math.max(Pronostico.DESDE, Math.min(Pronostico.HASTA, aj.optInt("salida", 18))); JSONObject hs = d.getJSONObject("horas");
     List<Integer> ho = new ArrayList<>(); JSONObject an = null; String mejor = null; List<Integer> hp = null; JSONObject pi = null; int mp = 0;
     if (ve(aj, "anakena")) for (int h = de; h <= Pronostico.HASTA; h++) { JSONObject s = sitio(hs, h, "anakena"); if (s != null && s.optInt("olas") == 3 && s.optInt("grandes") >= 80) { if (ho.isEmpty() || ho.get(ho.size() - 1) == h - 1) ho.add(h); if (an == null) an = s; } }
-    if (an != null) l.add(new Cosa("olas", "Olas enormes en Anakena", rato(ho) + (an.isNull("hasta") ? "" : ", " + m(an.getDouble("desde")) + " a " + m(an.getDouble("hasta")) + " m") + (an.optInt("cara", 1) == 0 ? ", limpias" : "")));
+    if (an != null) l.add(new Cosa("olas", "Olas enormes en Anakena", rato(ho) + (an.optInt("cara", 1) == 0 ? ", limpias" : "")));
     for (int i = 0; i < Dibujo.IDS.length; i++) {
       if (!ve(aj, Dibujo.IDS[i])) continue; List<Integer> x = new ArrayList<>(); JSONObject uno = null;
       for (int h = de; h <= Pronostico.HASTA; h++) { JSONObject s = sitio(hs, h, Dibujo.IDS[i]); if (s != null && lindo(s)) { if (x.isEmpty() || x.get(x.size() - 1) == h - 1) x.add(h); if (uno == null) uno = s; } }

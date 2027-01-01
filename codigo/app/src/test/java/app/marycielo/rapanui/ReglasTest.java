@@ -34,7 +34,7 @@ public class ReglasTest {
   @Test public void avisos() throws Exception {
     JSONObject p = armado(false), aj = new JSONObject(), d = p.getJSONObject("dias").getJSONObject("2026-12-31"); long t = hora("2026-12-30T21:00");
     d.getJSONObject("atardecer").put("nivel", 3).put("puntos", 84).put("seguridad", "alta"); List<Aviso.Cosa> l = Aviso.manana(p, aj, t);
-    assertEquals("olas", l.get(0).tipo); assertTrue(l.get(0).detalle, l.get(0).detalle.startsWith("de 18:00 a 20:00, 1,5 a 3")); assertTrue(Aviso.texto(l), Aviso.texto(l).contains("\nAtardecer espectacular: a las 21:15, 84 de 100."));
+    assertEquals("olas", l.get(0).tipo); assertTrue(l.get(0).detalle, l.get(0).detalle.startsWith("de 18:00 a 20:00")); assertTrue(Aviso.texto(l), Aviso.texto(l).contains("\nAtardecer espectacular: a las 21:15, 84 de 100."));
     for (int h = 18; h <= 20; h++) d.getJSONObject("horas").getJSONObject("" + h).getJSONObject("vinapu").put("nivel", 0).put("piscina", 80).put("agua", 24).put("aire", 24).put("nubes", 20).put("lluvia", 0);
     l = Aviso.manana(p, aj, t); assertEquals("Piscina en Vinapu", l.get(1).titulo); assertEquals("de 18:00 a 20:00, agua a 24° y aire a 24°", l.get(1).detalle);
     JSONObject antes = new JSONObject(); assertTrue(Aviso.nuevo(l, antes, aj, t)); long hoy = Noche.mediodia("2026-12-30") / 86400000L; for (Aviso.Cosa c : l) antes.put(c.tipo, hoy - 1);

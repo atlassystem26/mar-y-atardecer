@@ -9,9 +9,11 @@ import org.json.JSONObject;
 final class Reglas {
   static final class Sitio {
     final String id, nombre; final double lat, lon, mira, sombraCentro, sombraAncho, sombraFactor; final boolean afuera;
+    /** Cuánto se abre la bahía: ángulo con entrada total, ángulo donde casi no entra y lo que queda. Anakena es angosta: el oleaje del este casi no entra (video del 1-ene-2027). */
+    final double[] abre;
     Sitio(String id, String nombre, double lat, double lon, double mira, double sc, double sa, double sf, boolean afuera) {
       this.id = id; this.nombre = nombre; this.lat = lat; this.lon = lon; this.mira = mira;
-      sombraCentro = sc; sombraAncho = sa; sombraFactor = sf; this.afuera = afuera;
+      sombraCentro = sc; sombraAncho = sa; sombraFactor = sf; this.afuera = afuera; abre = id.equals("anakena") ? new double[] {30, 85, 0.1} : new double[] {60, 130, 0.15};
     }
   }
   static final class Tren { final double h, dir, t; Tren(double h, double dir, double t) { this.h = h; this.dir = dir; this.t = t; } }
@@ -27,12 +29,12 @@ final class Reglas {
   /** El promedio de modelos aplana los días grandes: estirarlo 1,2 veces sube de 45 a 69% los días enormes avisados a 3 días (un año contra ERA5). */
   static final double ESTIRA = 1.2;
   static final double[] POR_DIA = {0, 5, 13, 23, 40, 60, 90}, Z = {-1.5932, -0.9674, -0.5895, -0.2822, 0, 0.2822, 0.5895, 0.9674, 1.5932};
-  static double[][] cortesDeFabrica() { return new double[][] {{25, 45, 65}, {25, 45, 65}, {10, 17, 40}, {25, 45, 65}, {10, 17, 40}, {25, 60, 85}}; }
+  static double[][] cortesDeFabrica() { return new double[][] {{25, 45, 65}, {25, 45, 65}, {10, 17, 40}, {25, 45, 65}, {10, 17, 40}, {40, 80, 93}}; }
   static Sitio[] deFabrica() { return new Sitio[] {
     new Sitio("vinapu", "Vinapu", -27.20, -109.40, 165, 238, 50, 0.35, false),
-    new Sitio("hangatee", "Hanga Te'e", -27.20, -109.37, 170, 240, 35, 0.5, false),
+    new Sitio("hangatee", "Vaihu", -27.20, -109.37, 170, 240, 35, 0.5, false),
     new Sitio("hangaroa", "Caleta de Hanga Roa", -27.15, -109.44, 280, 0, 0, 1, true),
-    new Sitio("anakena", "Anakena", -27.07, -109.32, 0, 0, 0, 1, false),
+    new Sitio("anakena", "Anakena", -27.07, -109.32, 335, 0, 0, 1, false),
     // Frente al último moai al norte de Tahai: los modelos no lo distinguen de la caleta, así que usa el mismo punto de mar. Va al final para no mover a los demás.
     new Sitio("hangakioe", "Último moai", -27.15, -109.44, 290, 0, 0, 1, true),
   }; }
@@ -61,7 +63,7 @@ final class Reglas {
 
   static double llega(double dir, Sitio s) {
     double d = dif(dir, s.mira);
-    double e = d <= 60 ? 1 : d >= 130 ? 0.15 : 0.15 + 0.85 * (0.5 + 0.5 * Math.cos(Math.PI * (d - 60) / 70));
+    double a = s.abre[0], b = s.abre[1], m = s.abre[2], e = d <= a ? 1 : d >= b ? m : m + (1 - m) * (0.5 + 0.5 * Math.cos(Math.PI * (d - a) / (b - a)));
     if (s.sombraAncho > 0) {
       double x = dif(dir, s.sombraCentro);
       if (x < s.sombraAncho) e *= 1 - (1 - s.sombraFactor) * Math.cos(Math.PI / 2 * x / s.sombraAncho);
@@ -104,19 +106,20 @@ final class Reglas {
   static int cara(Sitio s, double kmh, double dir) { double c = kmh * Math.cos(Math.toRadians(dif(dir, s.mira))); return c >= 18 || kmh >= 40 ? 2 : c >= 8 || (kmh >= 20 && c > -10) ? 1 : 0; }
   static final class Junto { int nivel, olas; double piscina, buena, pct, grandes; }
   private static int centro(double[] a) { double t = 0; for (int i = 0; i < 3; i++) { t += a[i]; if (t > 0.5 + 1e-9) return i; } return 3; }
-  /** Junta todos los modelos de ola y de viento: recorre cada caso posible y cuenta en cuántos el mar queda en cada nivel. */
+  /** Una ola chica no molesta para snorkel aunque sea grande para ese sitio: bajo 0,5 m no cuenta y desde 0,7 m cuenta entera.
+   *  Junta todos los modelos de ola y de viento: recorre cada caso posible y cuenta en cuántos el mar queda en cada nivel. */
   static Junto combinar(Sitio s, List<Resultado> olas, List<double[]> vientos, int dia) {
-    int n = olas.size(), i0 = indice(s); double m = 0, v = 0, pn = 0; double[] p = new double[n]; double[][] c = CORTES;
-    for (int i = 0; i < n; i++) { Resultado r = olas.get(i); p[i] = r.ola < 0.6 ? 0 : r.pct; m += p[i] / n; if (r.turbia) pn += 1.0 / n; }
+    int n = olas.size(), i0 = indice(s); double m = 0, mo = 0, v = 0, pn = 0; double[] p = new double[n]; double[][] c = CORTES;
+    for (int i = 0; i < n; i++) { Resultado r = olas.get(i); p[i] = r.pct * Math.max(0, Math.min(1, (r.ola - 0.5) / 0.2)); m += p[i] / n; mo += r.pct / n; if (r.turbia) pn += 1.0 / n; }
     for (double x : p) v += (x - m) * (x - m) / n;
     double e = Math.sqrt(ERROR[i0][0] + ERROR[i0][1] * v + POR_DIA[Math.max(0, Math.min(6, dia))]); int nv = Math.max(1, vientos.size() * ERROR_VIENTO.length);
     double[] cu = new double[4], ol = new double[4];
     for (double z : Z) {
       double q = Math.max(0, Math.min(100, m + e * z)), k = 1.0 / (Z.length * nv); int b = tramo(q, c[i0]);
-      ol[tramo(50 + ESTIRA * (m - 50) + e * z, c[c.length - 1])] += 1.0 / Z.length;
+      ol[tramo(50 + ESTIRA * (mo - 50) + e * z, c[c.length - 1])] += 1.0 / Z.length;
       for (int i = 0; i < nv; i++) { int w = Math.max(b, vientos.isEmpty() ? 0 : piso(s, Math.max(0, vientos.get(i / ERROR_VIENTO.length)[0] + ERROR_VIENTO[i % ERROR_VIENTO.length]), vientos.get(i / ERROR_VIENTO.length)[1])); cu[w] += k * (1 - pn); cu[Math.max(w, pisoNorte(s))] += k * pn; }
     }
-    Junto r = new Junto(); r.nivel = centro(cu); r.piscina = cu[0]; r.buena = cu[0] + cu[1]; r.pct = m; r.olas = centro(ol); r.grandes = ol[2] + ol[3]; return r;
+    Junto r = new Junto(); r.nivel = centro(cu); r.piscina = cu[0]; r.buena = cu[0] + cu[1]; r.pct = mo; r.olas = centro(ol); r.grandes = ol[2] + ol[3]; return r;
   }
   static String agua(double c) { return Double.isNaN(c) ? "" : c >= 25 ? "Calentita" : c >= 23 ? "Agradable" : c >= 21 ? "Fresca" : "Fría"; }
 }

@@ -8,7 +8,7 @@ import org.json.JSONObject;
 
 /** El widget: qué dice y cómo se dibuja. No depende de Android, así se puede probar y mirar sin teléfono. */
 final class Dibujo {
-  static final String[] IDS = {"vinapu", "hangatee", "hangaroa", "hangakioe", "anakena"}, NOMBRE = {"Vinapu", "Hanga Te'e", "Caleta", "Último moai", "Anakena"};
+  static final String[] IDS = {"vinapu", "hangatee", "hangaroa", "hangakioe", "anakena"}, NOMBRE = {"Vinapu", "Vaihu", "Caleta", "Último moai", "Anakena"};
   static final String[] ESTADO = {"Piscina", "Bueno", "Movido", "No ir"}, OLAS = {"Sin olas", "Chicas", "Buenas", "Enormes"}, NOTA = {"Mala", "Regular", "Buena", "Excelente"};
   /** tono: 0 verde, 1 verde claro, 2 ámbar, 3 rojo, 4 olas, 5 dudoso. dibujo: tamaño de la ola del ícono. */
   static final class Sitio { String nombre, estado; int tono, dibujo; }
